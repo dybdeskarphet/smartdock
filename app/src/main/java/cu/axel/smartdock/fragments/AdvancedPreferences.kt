@@ -17,6 +17,7 @@ import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.SwitchPreferenceCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.slider.LabelFormatter
+import com.google.android.material.slider.Slider
 import cu.axel.smartdock.R
 import cu.axel.smartdock.activities.LAUNCHER_ACTION
 import cu.axel.smartdock.preferences.SliderPreference
@@ -141,10 +142,21 @@ class AdvancedPreferences : PreferenceFragmentCompat() {
                 slider.value =
                     (dockHeight.sharedPreferences!!.getString(dockHeight.key, "56")!!
                         .toFloatOrNull() ?: 56f).coerceIn(36f, 70f)
-                slider.addOnChangeListener { _, value, _
-                    ->
-                    dockHeight.sharedPreferences!!.edit {
-                        putString(dockHeight.key, value.toInt().toString())
+                slider.clearOnChangeListeners()
+                slider.clearOnSliderTouchListeners()
+                slider.addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
+                    override fun onStartTrackingTouch(slider: Slider) {}
+                    override fun onStopTrackingTouch(slider: Slider) {
+                        dockHeight.sharedPreferences!!.edit {
+                            putString(dockHeight.key, slider.value.toInt().toString())
+                        }
+                    }
+                })
+                slider.addOnChangeListener { _, value, fromUser ->
+                    if (!fromUser) {
+                        dockHeight.sharedPreferences!!.edit {
+                            putString(dockHeight.key, value.toInt().toString())
+                        }
                     }
                 }
             }
