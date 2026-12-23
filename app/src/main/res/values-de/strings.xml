@@ -338,5 +338,26 @@
     <string name="donate_message">If you find this project useful or it has helped you in any way, consider showing your appreciation and supporting its ongoing development.</string>
     <string name="dock_elements_portrait">Dock elements(portrait)</string>
     <string name="dock_elements_landscape">Dock elements(landscape)</string>
+    <string name="no_notifications">Keine Benachrichtigungen</string>
+    <string name="hide_status_bar_title">Statusleiste ausblenden</string>
+    <string name="hide_status_bar_summary">System-Statusleiste auf dem Desktop ausblenden</string>
+    <string name="set_default_home_title">Als Standard-Startbildschirm festlegen</string>
+    <string name="set_default_home_summary">Smart Dock als Standard-Launcher auswählen</string>
+    <string name="set_default_home_active">Smart Dock ist derzeit der Standard-Startbildschirm</string>
+    <string name="restart_ui_title">UI / Dock neu starten</string>
+    <string name="restart_ui_summary">Dock, Design und Overlays ohne Neustart neu laden</string>
+    <string name="restarting_dock">Smart Dock wird neu gestartet…</string>
+    <string name="add_shortcut_to_desktop_title">Verknüpfung zum Desktop hinzufügen</string>
+    <string name="add_shortcut_to_desktop_message">\"%1$s\" zum Smart Dock-Desktop hinzufügen?</string>
+    <string name="add">Hinzufügen</string>
+    <string name="shortcut_added_to_desktop">\"%1$s\" zum Desktop hinzugefügt</string>
+    <string name="backup_preferences_summary">Einstellungen, angeheftete Apps, Startmodi und Verknüpfungen speichern und für automatische Synchronisierung verknüpfen</string>
+    <string name="restore_preferences_summary">Vollständige Sicherungsdatei wiederherstellen und für automatische Synchronisierung verknüpfen</string>
+    <string name="backup_sync_title">Sicherungsdatei automatisch synchronisieren</string>
+    <string name="backup_sync_summary_unlinked">Sicherungsdatei bei Einstellungsänderungen automatisch aktualisieren</string>
+    <string name="backup_sync_summary_active">Automatische Synchronisierung mit: %1$s</string>
+    <string name="backup_sync_summary_paused">Pausiert (verknüpfte Datei: %1$s)</string>
+    <string name="backup_failed">Sicherungsdatei konnte nicht gespeichert werden</string>
+    <string name="restore_failed">Ungültige oder nicht lesbare Sicherungsdatei</string>
 
 </resources>

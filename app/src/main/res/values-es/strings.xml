@@ -336,5 +336,26 @@
     <string name="donate_message">Si encuentra este proyecto útil o le ha ayudado de alguna manera, considere mostrar su aprecio y contribuir a su desarollo.</string>
     <string name="dock_elements_portrait">Elementos del Dock(portrait)</string>
     <string name="dock_elements_landscape">Elementos del Dock(landscape)</string>
+    <string name="no_notifications">No hay notificaciones</string>
+    <string name="hide_status_bar_title">Ocultar barra de estado</string>
+    <string name="hide_status_bar_summary">Ocultar la barra de estado del sistema en el escritorio</string>
+    <string name="set_default_home_title">Establecer como pantalla de inicio predeterminada</string>
+    <string name="set_default_home_summary">Elegir Smart Dock como lanzador predeterminado</string>
+    <string name="set_default_home_active">Smart Dock es actualmente la pantalla de inicio predeterminada</string>
+    <string name="restart_ui_title">Reiniciar UI / Dock</string>
+    <string name="restart_ui_summary">Recargar el dock, el tema y las superposiciones sin reiniciar</string>
+    <string name="restarting_dock">Reiniciando Smart Dock…</string>
+    <string name="add_shortcut_to_desktop_title">Añadir acceso directo al escritorio</string>
+    <string name="add_shortcut_to_desktop_message">¿Añadir \"%1$s\" al escritorio de Smart Dock?</string>
+    <string name="add">Añadir</string>
+    <string name="shortcut_added_to_desktop">\"%1$s\" añadido al escritorio</string>
+    <string name="backup_preferences_summary">Guardar ajustes, apps fijadas, modos de inicio y accesos directos, y vincular para sincronización automática</string>
+    <string name="restore_preferences_summary">Restaurar un archivo de respaldo completo y vincularlo para sincronización automática</string>
+    <string name="backup_sync_title">Sincronizar automáticamente el respaldo</string>
+    <string name="backup_sync_summary_unlinked">Actualizar automáticamente el archivo de respaldo cuando cambien los ajustes</string>
+    <string name="backup_sync_summary_active">Sincronizando cambios en: %1$s</string>
+    <string name="backup_sync_summary_paused">En pausa (archivo vinculado: %1$s)</string>
+    <string name="backup_failed">No se pudo guardar el archivo de respaldo</string>
+    <string name="restore_failed">Archivo de respaldo inválido o ilegible</string>
 
 </resources>

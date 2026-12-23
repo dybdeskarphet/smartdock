@@ -339,5 +339,26 @@
     <string name="donate_message">ਜੇਕਰ ਤੁਹਾਨੂੰ ਇਹ ਪ੍ਰੋਜੈਕਟ ਲਾਭਦਾਇਕ ਲੱਗਦਾ ਹੈ ਜਾਂ ਇਸਨੇ ਤੁਹਾਡੀ ਕਿਸੇ ਵੀ ਤਰ੍ਹਾਂ ਮਦਦ ਕੀਤੀ ਹੈ, ਤਾਂ ਆਪਣੀ ਕਦਰਦਾਨੀ ਦਿਖਾਉਣ ਅਤੇ ਇਸਦੇ ਚੱਲ ਰਹੇ ਵਿਕਾਸ ਦਾ ਸਮਰਥਨ ਕਰਨ ਬਾਰੇ ਵਿਚਾਰ ਕਰੋ</string>
     <string name="dock_elements_portrait">ਡੌਕ ਐਲੀਮੈਂਟਸ (ਪੋਰਟਰੇਟ)</string>
     <string name="dock_elements_landscape">ਡੌਕ ਐਲੀਮੈਂਟਸ (ਲੈਂਡਸਕੇਪ)</string>
+    <string name="no_notifications">ਕੋਈ ਸੂਚਨਾਵਾਂ ਨਹੀਂ</string>
+    <string name="hide_status_bar_title">ਸਟੇਟਸ ਬਾਰ ਲੁਕਾਓ</string>
+    <string name="hide_status_bar_summary">ਡੈਸਕਟਾਪ \'ਤੇ ਸਿਸਟਮ ਸਟੇਟਸ ਬਾਰ ਲੁਕਾਓ</string>
+    <string name="set_default_home_title">ਡਿਫੌਲਟ ਹੋਮ ਸਕ੍ਰੀਨ ਵਜੋਂ ਸੈੱਟ ਕਰੋ</string>
+    <string name="set_default_home_summary">ਸਮਾਰਟ ਡੌਕ ਨੂੰ ਆਪਣਾ ਡਿਫੌਲਟ ਲਾਂਚਰ ਚੁਣੋ</string>
+    <string name="set_default_home_active">ਸਮਾਰਟ ਡੌਕ ਇਸ ਵੇਲੇ ਡਿਫੌਲਟ ਹੋਮ ਸਕ੍ਰੀਨ ਹੈ</string>
+    <string name="restart_ui_title">UI / ਡੌਕ ਮੁੜ ਚਾਲੂ ਕਰੋ</string>
+    <string name="restart_ui_summary">ਰੀਬੂਟ ਕੀਤੇ ਬਿਨਾਂ ਡੌਕ, ਥੀਮ ਅਤੇ ਓਵਰਲੇਅ ਮੁੜ ਲੋਡ ਕਰੋ</string>
+    <string name="restarting_dock">ਸਮਾਰਟ ਡੌਕ ਮੁੜ ਚਾਲੂ ਹੋ ਰਿਹਾ ਹੈ…</string>
+    <string name="add_shortcut_to_desktop_title">ਡੈਸਕਟਾਪ \'ਤੇ ਸ਼ਾਰਟਕੱਟ ਜੋੜੋ</string>
+    <string name="add_shortcut_to_desktop_message">ਕੀ \"%1$s\" ਨੂੰ ਸਮਾਰਟ ਡੌਕ ਡੈਸਕਟਾਪ \'ਤੇ ਜੋੜਨਾ ਹੈ?</string>
+    <string name="add">ਜੋੜੋ</string>
+    <string name="shortcut_added_to_desktop">\"%1$s\" ਡੈਸਕਟਾਪ \'ਤੇ ਜੋੜਿਆ ਗਿਆ</string>
+    <string name="backup_preferences_summary">ਸੈਟਿੰਗਾਂ, ਪਿੰਨ ਕੀਤੀਆਂ ਐਪਾਂ, ਲਾਂਚ ਮੋਡ ਅਤੇ ਸ਼ਾਰਟਕੱਟ ਸੰਭਾਲੋ, ਅਤੇ ਆਟੋ-ਸਿੰਕ ਲਈ ਲਿੰਕ ਕਰੋ</string>
+    <string name="restore_preferences_summary">ਪੂਰੀ ਬੈਕਅੱਪ ਫਾਈਲ ਰੀਸਟੋਰ ਕਰੋ ਅਤੇ ਆਟੋ-ਸਿੰਕ ਲਈ ਲਿੰਕ ਕਰੋ</string>
+    <string name="backup_sync_title">ਬੈਕਅੱਪ ਫਾਈਲ ਆਟੋ-ਸਿੰਕ ਕਰੋ</string>
+    <string name="backup_sync_summary_unlinked">ਸੈਟਿੰਗਾਂ ਬਦਲਣ \'ਤੇ ਆਪਣੀ ਬੈਕਅੱਪ ਫਾਈਲ ਆਪਣੇ ਆਪ ਅੱਪਡੇਟ ਕਰੋ</string>
+    <string name="backup_sync_summary_active">ਬਦਲਾਅ ਆਟੋ-ਸਿੰਕ ਹੋ ਰਹੇ ਹਨ: %1$s</string>
+    <string name="backup_sync_summary_paused">ਰੋਕਿਆ ਗਿਆ (ਲਿੰਕ ਕੀਤੀ ਫਾਈਲ: %1$s)</string>
+    <string name="backup_failed">ਬੈਕਅੱਪ ਫਾਈਲ ਸੰਭਾਲਣ ਵਿੱਚ ਅਸਫਲ</string>
+    <string name="restore_failed">ਅਵੈਧ ਜਾਂ ਨਾ ਪੜ੍ਹਨਯੋਗ ਬੈਕਅੱਪ ਫਾਈਲ</string>
 
 </resources>

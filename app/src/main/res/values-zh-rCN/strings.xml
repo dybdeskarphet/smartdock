@@ -338,5 +338,26 @@
     <string name="donate_message">If you find this project useful or it has helped you in any way, consider showing your appreciation and supporting its ongoing development.</string>
     <string name="dock_elements_portrait">Dock elements(portrait)</string>
     <string name="dock_elements_landscape">Dock elements(landscape)</string>
+    <string name="no_notifications">没有通知</string>
+    <string name="hide_status_bar_title">隐藏状态栏</string>
+    <string name="hide_status_bar_summary">在桌面上隐藏系统状态栏</string>
+    <string name="set_default_home_title">设为默认主屏幕</string>
+    <string name="set_default_home_summary">将 Smart Dock 设为默认启动器</string>
+    <string name="set_default_home_active">Smart Dock 当前已是默认主屏幕</string>
+    <string name="restart_ui_title">重启界面 / Dock</string>
+    <string name="restart_ui_summary">无需重启设备即可重新加载 Dock、主题和悬浮层</string>
+    <string name="restarting_dock">正在重启 Smart Dock…</string>
+    <string name="add_shortcut_to_desktop_title">添加快捷方式到桌面</string>
+    <string name="add_shortcut_to_desktop_message">将“%1$s”添加到 Smart Dock 桌面？</string>
+    <string name="add">添加</string>
+    <string name="shortcut_added_to_desktop">已将“%1$s”添加到桌面</string>
+    <string name="backup_preferences_summary">保存设置、固定的应用、启动模式和快捷方式，并关联自动同步</string>
+    <string name="restore_preferences_summary">恢复完整备份文件并关联自动同步</string>
+    <string name="backup_sync_title">自动同步备份文件</string>
+    <string name="backup_sync_summary_unlinked">设置更改时自动更新备份文件</string>
+    <string name="backup_sync_summary_active">正在自动同步到：%1$s</string>
+    <string name="backup_sync_summary_paused">已暂停（已关联文件：%1$s）</string>
+    <string name="backup_failed">保存备份文件失败</string>
+    <string name="restore_failed">备份文件无效或无法读取</string>
 
 </resources>
