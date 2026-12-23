@@ -48,13 +48,6 @@ class IconPackPreference(private val context: Context, attrs: AttributeSet?) : P
     override fun onClick() {
         val pm: PackageManager = context.packageManager
 
-        /*
-		We manually add Smart Dock context as a default item so Smart Dock has a default item to rely on
-		 */
-        val iconPackageList = ArrayList<String>()
-        val iconNameList = ArrayList<String>()
-        iconPackageList.add(context.packageName)
-        iconNameList.add(context.getString(R.string.system))
         val launcherActivities: MutableList<ResolveInfo> = ArrayList()
         /*
 		Gather all the apps installed on the device
@@ -67,17 +60,14 @@ class IconPackPreference(private val context: Context, attrs: AttributeSet?) : P
                 )
             )
         }
-        for (resolveInfo in launcherActivities) {
-            iconPackageList.add(resolveInfo.activityInfo.packageName)
-            iconNameList.add(
-                AppUtils.getPackageLabel(
-                    context,
-                    resolveInfo.activityInfo.packageName
-                )
-            )
-        }
-        val cleanedNameList: Set<String> = LinkedHashSet(iconNameList)
-        val newNameList = cleanedNameList.toTypedArray<String>()
+        val entries = buildIconPackEntries(
+            defaultPackage = context.packageName,
+            defaultLabel = context.getString(R.string.system),
+            discoveredPackages = launcherActivities.map { it.activityInfo.packageName },
+            labelProvider = { pkg -> AppUtils.getPackageLabel(context, pkg) }
+        )
+        val iconPackageList = entries.map { it.first }
+        val newNameList = entries.map { it.second }.toTypedArray()
         val dialog = MaterialAlertDialogBuilder(context)
         dialog.setTitle(R.string.icon_pack)
         dialog.setItems(
@@ -93,5 +83,26 @@ class IconPackPreference(private val context: Context, attrs: AttributeSet?) : P
             }
         }
         dialog.show()
+    }
+
+    companion object {
+        internal fun buildIconPackEntries(
+            defaultPackage: String,
+            defaultLabel: String,
+            discoveredPackages: List<String>,
+            labelProvider: (String) -> String
+        ): List<Pair<String, String>> {
+            val entries = LinkedHashMap<String, String>()
+            entries[defaultPackage] = defaultLabel
+            for (pkg in discoveredPackages) {
+                if (!entries.containsKey(pkg)) {
+                    val label = labelProvider(pkg)
+                    if (label.isNotEmpty()) {
+                        entries[pkg] = label
+                    }
+                }
+            }
+            return entries.entries.map { it.key to it.value }
+        }
     }
 }

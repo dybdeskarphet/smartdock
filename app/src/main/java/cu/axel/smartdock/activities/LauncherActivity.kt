@@ -61,6 +61,7 @@ open class LauncherActivity : AppCompatActivity(), OnAppClickListener,
     private lateinit var appsGv: RecyclerView
     private lateinit var notesEt: EditText
     private lateinit var sharedPreferences: SharedPreferences
+    private var dockServiceReceiver: BroadcastReceiver? = null
     private var x = 0f
     private var y = 0f
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -72,6 +73,7 @@ open class LauncherActivity : AppCompatActivity(), OnAppClickListener,
         appsGv.layoutManager = GridLayoutManager(this, 2)
         notesEt = findViewById(R.id.notes_et)
         sharedPreferences = PreferenceManager.getDefaultSharedPreferences(this)
+        sharedPreferences.registerOnSharedPreferenceChangeListener(this)
         serviceBtn
             .setOnClickListener { startActivity(Intent(this, MainActivity::class.java)) }
         backgroundLayout.setOnLongClickListener {
@@ -117,15 +119,16 @@ open class LauncherActivity : AppCompatActivity(), OnAppClickListener,
             y = event.y
             false
         }
-        ContextCompat.registerReceiver(
-            this, object : BroadcastReceiver() {
-                override fun onReceive(p1: Context, intent: Intent) {
-                    when (intent.getStringExtra("action")) {
-                        DOCK_SERVICE_CONNECTED -> serviceBtn.visibility = View.GONE
-                        DESKTOP_APP_PINNED -> loadDesktopApps()
-                    }
+        dockServiceReceiver = object : BroadcastReceiver() {
+            override fun onReceive(p1: Context, intent: Intent) {
+                when (intent.getStringExtra("action")) {
+                    DOCK_SERVICE_CONNECTED -> serviceBtn.visibility = View.GONE
+                    DESKTOP_APP_PINNED -> loadDesktopApps()
                 }
-            }, IntentFilter(DOCK_SERVICE_ACTION),
+            }
+        }
+        ContextCompat.registerReceiver(
+            this, dockServiceReceiver, IntentFilter(DOCK_SERVICE_ACTION),
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
 
@@ -177,6 +180,18 @@ open class LauncherActivity : AppCompatActivity(), OnAppClickListener,
             saveNotes()
     }
 
+    override fun onDestroy() {
+        sharedPreferences.unregisterOnSharedPreferenceChangeListener(this)
+        dockServiceReceiver?.let {
+            try {
+                unregisterReceiver(it)
+            } catch (_: IllegalArgumentException) {
+            }
+        }
+        dockServiceReceiver = null
+        super.onDestroy()
+    }
+
     private fun loadNotes() {
         val notes = File(getExternalFilesDir(null), "notes.txt")
         try {
@@ -218,8 +233,7 @@ open class LauncherActivity : AppCompatActivity(), OnAppClickListener,
     private fun getAppActions(app: String): ArrayList<Action> {
         val actions = ArrayList<Action>()
         if (DeepShortcutManager.hasHostPermission(this)) {
-            if (DeepShortcutManager.getShortcuts(app, this)!!
-                    .isNotEmpty()
+            if (!DeepShortcutManager.getShortcuts(app, this).isNullOrEmpty()
             ) actions.add(Action(R.drawable.ic_shortcuts, getString(R.string.shortcuts)))
         }
         actions.add(Action(R.drawable.ic_manage, getString(R.string.manage)))
@@ -274,7 +288,7 @@ open class LauncherActivity : AppCompatActivity(), OnAppClickListener,
                     getString(R.string.shortcuts) -> {
                         actionsLv.adapter = AppShortcutAdapter(
                             this,
-                            DeepShortcutManager.getShortcuts(app.packageName, this)!!
+                            DeepShortcutManager.getShortcuts(app.packageName, this).orEmpty()
                         )
                     }
 
@@ -300,27 +314,19 @@ open class LauncherActivity : AppCompatActivity(), OnAppClickListener,
                     getString(R.string.app_info) -> {
                         startActivity(
                             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-                                .setData("package:$app".toUri())
+                                .setData("package:${app.packageName}".toUri())
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         )
                         windowManager.removeView(view)
                     }
 
                     getString(R.string.uninstall) -> {
-                        @Suppress("DEPRECATION")
-                        if (AppUtils.isSystemApp(
-                                this,
-                                app.packageName
-                            )
-                        ) DeviceUtils.runAsRoot("pm uninstall --user 0 $app") else startActivity(
-                            Intent(Intent.ACTION_UNINSTALL_PACKAGE, "package:$app".toUri())
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        )
+                        AppUtils.uninstallApp(this, app.packageName)
                         windowManager.removeView(view)
                     }
 
                     getString(R.string.freeze) -> {
-                        val status = DeviceUtils.runAsRoot("pm disable $app")
+                        val status = DeviceUtils.runAsRoot("pm disable ${app.packageName}")
                         if (status != "error")
                             Toast.makeText(this, R.string.app_frozen, Toast.LENGTH_SHORT).show()
                         else

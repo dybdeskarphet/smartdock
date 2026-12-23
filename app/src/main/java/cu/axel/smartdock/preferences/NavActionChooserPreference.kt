@@ -23,8 +23,9 @@ class NavActionChooserPreference(private val context: Context, attrs: AttributeS
         super.onBindViewHolder(holder)
         val configureButton = holder.findViewById(R.id.configurable_switch_button) as MaterialButton
         val switch = holder.findViewById(R.id.configurable_switch) as MaterialSwitch
+        switch.setOnCheckedChangeListener(null)
         switch.isChecked = sharedPreferences!!.getBoolean(key, false)
-        switch.setOnCheckedChangeListener { button, state ->
+        switch.setOnCheckedChangeListener { _, state ->
             setState(state)
         }
         configureButton.setOnClickListener { setAction() }
