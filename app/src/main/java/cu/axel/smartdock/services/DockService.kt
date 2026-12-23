@@ -121,6 +121,7 @@ import cu.axel.smartdock.utils.DeepShortcutManager
 import cu.axel.smartdock.utils.DeviceUtils
 import cu.axel.smartdock.utils.IconPackUtils
 import cu.axel.smartdock.utils.OnSwipeListener
+import cu.axel.smartdock.utils.PinnedAppsRepository
 import cu.axel.smartdock.utils.Utils
 import cu.axel.smartdock.widgets.HoverInterceptorLayout
 import cu.axel.smartdock.wrappers.ActivityManagerWrapper
@@ -246,6 +247,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
     private var notificationLayout: NotificationLayout? = null
     private lateinit var statusArea: LinearLayout
     private var viewsInitialized = false
+    private lateinit var keyboardShortcutHandler: KeyboardShortcutHandler
     private var notificationServiceBound = false
     private var wifiNetworkCallbackRegistered = false
     private val registeredReceivers = mutableListOf<BroadcastReceiver>()
@@ -267,6 +269,56 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         keyguardManager = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
         launcherApps = getSystemService(LAUNCHER_APPS_SERVICE) as LauncherApps
         dockHandler = Handler(Looper.getMainLooper())
+        keyboardShortcutHandler = KeyboardShortcutHandler(
+            sharedPreferences,
+            object : KeyboardShortcutHandler.Callbacks {
+                override fun lockScreen() = this@DockService.lockScreen()
+                override fun launchPackage(packageName: String) = launchApp(null, packageName)
+                override fun launchIntent(intent: Intent) = launchApp(null, null, intent)
+                override fun performGlobalAction(action: Int) {
+                    this@DockService.performGlobalAction(action)
+                }
+
+                override fun togglePin() = this@DockService.togglePin()
+                override fun goHome() {
+                    startActivity(
+                        Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
+
+                override fun toggleSoftKeyboard() = this@DockService.toggleSoftKeyboard()
+                override fun softReboot() = DeviceUtils.softReboot()
+                override fun getTopTask(): AppTask? =
+                    if (::tasks.isInitialized && tasks.isNotEmpty()) tasks[0] else null
+
+                override fun resizeTask(mode: String, task: AppTask) {
+                    if (!viewsInitialized) return
+                    AppUtils.resizeTask(context, mode, task.id, dockHeight, activityManagerWrapper)
+                }
+
+                override fun launchTaskNewInstance(
+                    mode: String?,
+                    packageName: String,
+                    rememberMode: Boolean
+                ) {
+                    if (!viewsInitialized) return
+                    launchApp(mode, packageName, newInstance = true, rememberMode = rememberMode)
+                }
+
+                override fun moveTaskToDisplayIndex(packageName: String, displayIndex: Int) {
+                    if (!viewsInitialized) return
+                    val displays = DeviceUtils.getDisplays(this@DockService)
+                    if (displays.size > displayIndex) {
+                        launchApp(null, packageName, displayId = displays[displayIndex].displayId)
+                    }
+                }
+
+                override fun toggleAppMenu() {
+                    if (viewsInitialized) this@DockService.toggleAppMenu()
+                }
+            }
+        )
         if (sharedPreferences.getString("icon_pack", "")!!.isNotEmpty()) {
             iconPackUtils = IconPackUtils(this)
         }
@@ -372,6 +424,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                 context: Context?,
                 intent: Intent?
             ) {
+                PinnedAppsRepository.invalidate()
                 loadPinnedApps()
                 updateRunningTasks()
             }
@@ -604,202 +657,9 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
 
     //Handle keyboard shortcuts
     override fun onKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_UP) {
-            if (event.isAltPressed) {
-                if (event.keyCode == KeyEvent.KEYCODE_L && sharedPreferences.getBoolean(
-                        "enable_lock_desktop",
-                        true
-                    )
-                )
-                    lockScreen()
-                else if (event.keyCode == KeyEvent.KEYCODE_P && sharedPreferences.getBoolean(
-                        "enable_open_settings",
-                        true
-                    )
-                )
-                    launchApp(
-                        null, null,
-                        Intent(Settings.ACTION_SETTINGS)
-                    )
-                else if (event.keyCode == KeyEvent.KEYCODE_T && sharedPreferences.getBoolean(
-                        "enable_open_terminal",
-                        false
-                    )
-                )
-                    launchApp(null, sharedPreferences.getString("app_terminal", "com.termux")!!)
-                else if (event.keyCode == KeyEvent.KEYCODE_Q && sharedPreferences.getBoolean(
-                        "enable_expand_notifications",
-                        true
-                    )
-                )
-                    performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
-                else if (event.keyCode == KeyEvent.KEYCODE_W && sharedPreferences.getBoolean(
-                        "enable_toggle_pin",
-                        true
-                    )
-                )
-                    togglePin()
-                else if (event.keyCode == KeyEvent.KEYCODE_M && sharedPreferences.getBoolean(
-                        "enable_open_music",
-                        true
-                    )
-                )
-                    launchApp(null, sharedPreferences.getString("app_music", "")!!)
-                else if (event.keyCode == KeyEvent.KEYCODE_B && sharedPreferences.getBoolean(
-                        "enable_open_browser",
-                        true
-                    )
-                )
-                    launchApp(null, sharedPreferences.getString("app_browser", "")!!)
-                else if (event.keyCode == KeyEvent.KEYCODE_A && sharedPreferences.getBoolean(
-                        "enable_open_assist",
-                        true
-                    )
-                )
-                    launchApp(null, sharedPreferences.getString("app_assistant", "")!!)
-                else if (event.keyCode == KeyEvent.KEYCODE_R && sharedPreferences.getBoolean(
-                        "enable_open_rec",
-                        true
-                    )
-                )
-                    launchApp(null, sharedPreferences.getString("app_rec", "")!!)
-                else if (event.keyCode == KeyEvent.KEYCODE_D)
-                    startActivity(
-                        Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
-                else if (event.keyCode == KeyEvent.KEYCODE_O) {
-                    toggleSoftKeyboard()
-                } else if (event.keyCode == KeyEvent.KEYCODE_F12)
-                    DeviceUtils.softReboot()
-                //Window management
-                else if (event.keyCode == KeyEvent.KEYCODE_F3) {
-                    if (::tasks.isInitialized && tasks.isNotEmpty()) {
-                        val task = tasks[0]
-                        AppUtils.resizeTask(
-                            context, "portrait", task.id, dockHeight, activityManagerWrapper
-                        )
-                        return true
-                    }
-                } else if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-                    if (::tasks.isInitialized && tasks.isNotEmpty()) {
-                        val task = tasks[0]
-                        if (event.isShiftPressed)
-                            launchApp(
-                                "maximized",
-                                task.packageName,
-                                newInstance = true,
-                                rememberMode = false
-                            )
-                        else
-                            AppUtils.resizeTask(
-                                context, "maximized", task.id, dockHeight, activityManagerWrapper
-                            )
-                        return true
-                    }
-                } else if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
-                    if (::tasks.isInitialized && tasks.isNotEmpty()) {
-                        val task = tasks[0]
-                        if (event.isShiftPressed)
-                            launchApp(
-                                "tiled-left",
-                                task.packageName,
-                                newInstance = true,
-                                rememberMode = false
-                            )
-                        else
-                            AppUtils.resizeTask(
-                                context, "tiled-left", task.id, dockHeight, activityManagerWrapper
-                            )
-                        return true
-                    }
-                } else if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                    if (::tasks.isInitialized && tasks.isNotEmpty()) {
-                        val task = tasks[0]
-                        if (event.isShiftPressed)
-                            launchApp(
-                                "tiled-right",
-                                task.packageName,
-                                newInstance = true,
-                                rememberMode = false
-                            )
-                        else
-                            AppUtils.resizeTask(
-                                context, "tiled-right", task.id, dockHeight, activityManagerWrapper
-                            )
-                        return true
-                    }
-                } else if (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
-                    if (::tasks.isInitialized && tasks.isNotEmpty()) {
-                        val task = tasks[0]
-                        if (event.isShiftPressed)
-                            launchApp(
-                                "standard",
-                                task.packageName,
-                                newInstance = true,
-                                rememberMode = false
-                            )
-                        else
-                            AppUtils.resizeTask(
-                                context, "standard", task.id, dockHeight, activityManagerWrapper
-                            )
-                        return true
-                    }
-                } else if (event.isShiftPressed) {
-                    val index = when (event.keyCode) {
-                        KeyEvent.KEYCODE_1 -> 0
-                        KeyEvent.KEYCODE_2 -> 1
-                        KeyEvent.KEYCODE_3 -> 2
-                        KeyEvent.KEYCODE_4 -> 3
-                        KeyEvent.KEYCODE_N -> 4
-                        else -> -1
-                    }
-                    if (index == 4 && sharedPreferences.getBoolean("enable_new_instance", true)) {
-                        if (::tasks.isInitialized && tasks.isNotEmpty()) {
-                            val task = tasks[0]
-                            launchApp(null, task.packageName, newInstance = true)
-                        }
-                    } else if (index != -1 && sharedPreferences.getBoolean("enable_tiling", true)) {
-                        val displays = DeviceUtils.getDisplays(this)
-                        if (::tasks.isInitialized && tasks.isNotEmpty() && displays.size > index) {
-                            val task = tasks[0]
-                            launchApp(null, task.packageName, displayId = displays[index].displayId)
-                        }
-                    }
-                }
-            } else {
-                if (event.keyCode == KeyEvent.KEYCODE_CTRL_RIGHT && sharedPreferences.getBoolean(
-                        "enable_ctrl_back",
-                        true
-                    )
-                ) {
-                    performGlobalAction(GLOBAL_ACTION_BACK)
-                    return true
-                } else if (event.keyCode == KeyEvent.KEYCODE_MENU && sharedPreferences.getBoolean(
-                        "enable_menu_recents",
-                        false
-                    )
-                ) {
-                    performGlobalAction(GLOBAL_ACTION_RECENTS)
-                    return true
-                } else if (event.keyCode == KeyEvent.KEYCODE_F10 && sharedPreferences.getBoolean(
-                        "enable_f10",
-                        true
-                    )
-                ) {
-                    performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
-                    return true
-                } else if ((event.keyCode == KeyEvent.KEYCODE_HOME || event.keyCode == KeyEvent.KEYCODE_META_LEFT) && sharedPreferences.getBoolean(
-                        "enable_open_menu",
-                        true
-                    )
-                ) {
-                    toggleAppMenu()
-                    return true
-                }
-            }
+        if (::keyboardShortcutHandler.isInitialized && keyboardShortcutHandler.handleKeyEvent(event)) {
+            return true
         }
-
         return super.onKeyEvent(event)
     }
 
@@ -1241,7 +1101,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         val location = IntArray(2)
         anchor.getLocationOnScreen(location)
         layoutParams.x = location[0]
-        layoutParams.y = location[1] + Utils.dpToPx(context, anchor.measuredHeight / 2)
+        layoutParams.y = location[1] + anchor.measuredHeight / 2
         view.setOnTouchListener { _, event ->
             if (event.action == MotionEvent.ACTION_OUTSIDE)
                 safeRemoveView(view)
@@ -1725,30 +1585,33 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         val volumeSeekbar = quickSettingsPanel!!.findViewById<SeekBar>(R.id.volume_seekbar)
         val brightnessButton = quickSettingsPanel!!.findViewById<ImageView>(R.id.brightness_btn)
         val brightnessSeekbar = quickSettingsPanel!!.findViewById<SeekBar>(R.id.brightness_seekbar)
+        brightnessSeekbar.max = 255
         brightnessSeekbar.progress =
-            DeviceUtils.getSystemSetting(this, Settings.System.SCREEN_BRIGHTNESS, "0").toInt()
+            DeviceUtils.getSystemSetting(this, Settings.System.SCREEN_BRIGHTNESS, "0")
+                .toIntOrNull()
+                ?.coerceIn(0, 255) ?: 0
         val canWriteSettings = DeviceUtils.canWriteSettings(this)
         brightnessSeekbar.setOnSeekBarChangeListener(object : OnSeekBarChangeListener {
             override fun onProgressChanged(
-                p0: SeekBar?,
-                p1: Int,
-                p2: Boolean
+                seekBar: SeekBar?,
+                progress: Int,
+                fromUser: Boolean
             ) {
-                if (canWriteSettings) {
+                if (fromUser && canWriteSettings) {
                     DeviceUtils.putSystemSetting(
                         this@DockService,
                         Settings.System.SCREEN_BRIGHTNESS,
-                        p1.toString()
+                        progress.toString()
                     )
-                } else
+                }
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {
+                if (!canWriteSettings)
                     showSettingsPermissionDialog()
             }
 
-            override fun onStartTrackingTouch(p0: SeekBar?) {
-
-            }
-
-            override fun onStopTrackingTouch(p0: SeekBar?) {
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
 
             }
         })
@@ -1840,22 +1703,18 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         orientationBtn.setImageResource(
             if (sharedPreferences.getBoolean(
                     "lock_landscape",
-                    true
+                    false
                 )
             ) R.drawable.ic_screen_rotation_off else R.drawable.ic_screen_rotation_on
         )
         orientationBtn.setOnClickListener {
+            val newLocked = !sharedPreferences.getBoolean("lock_landscape", false)
             sharedPreferences.edit {
-                putBoolean("lock_landscape", !sharedPreferences.getBoolean("lock_landscape", true))
+                putBoolean("lock_landscape", newLocked)
             }
-            orientationBtn
-                .setImageResource(
-                    if (sharedPreferences.getBoolean(
-                            "lock_landscape",
-                            true
-                        )
-                    ) R.drawable.ic_screen_rotation_off else R.drawable.ic_screen_rotation_on
-                )
+            orientationBtn.setImageResource(
+                if (newLocked) R.drawable.ic_screen_rotation_off else R.drawable.ic_screen_rotation_on
+            )
         }
         screenshotBtn.setOnClickListener {
             hideQuickSettingsPanel()
@@ -2024,6 +1883,8 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         }
     }
 
+    private var hasFavoriteApps = false
+
     private fun toggleFavorites(visible: Boolean) {
         favoritesGv.visibility = if (visible) View.VISIBLE else View.GONE
         appsSeparator.visibility = if (visible) View.VISIBLE else View.GONE
@@ -2031,7 +1892,8 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
 
     private fun loadFavoriteApps() {
         val apps = AppUtils.getPinnedApps(context, AppUtils.PINNED_LIST)
-        toggleFavorites(apps.isNotEmpty())
+        hasFavoriteApps = apps.isNotEmpty()
+        toggleFavorites(hasFavoriteApps)
         val menuFullscreen = sharedPreferences.getBoolean("app_menu_fullscreen", false)
         val phoneLayout = sharedPreferences.getInt("dock_layout", -1) == 0
         favoritesGv.adapter =
@@ -2352,8 +2214,8 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
 
         searchEt.addTextChangedListener { text ->
             if (text != null) {
-                val appAdapter = appsGv.adapter as AppAdapter
-                appAdapter.filter(text.toString())
+                val appAdapter = appsGv.adapter as? AppAdapter
+                appAdapter?.filter(text.toString())
                 if (text.length > 1) {
                     searchLayout.visibility = View.VISIBLE
                     searchTv.text =
@@ -2361,12 +2223,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                     toggleFavorites(false)
                 } else {
                     searchLayout.visibility = View.GONE
-                    toggleFavorites(
-                        AppUtils.getPinnedApps(
-                            context,
-                            AppUtils.PINNED_LIST
-                        ).isNotEmpty()
-                    )
+                    toggleFavorites(hasFavoriteApps)
                 }
             }
         }
