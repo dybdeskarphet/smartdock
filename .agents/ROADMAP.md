@@ -27,9 +27,9 @@ Living roadmap for making this fork fast, low-overhead, and genuinely budget-lap
 - [x] Robolectric tests for `AppAdapter`/`NotificationAdapter` diff updates and cache invalidation.
 
 ## Phase 4 — Keyboard-First App Launcher (Spotlight / rofi UX)
-- [ ] In App Menu search, `Enter` launches the top matched app (or copies calculator result); `Shift+Enter` or clicking the bottom row performs web search.
-- [ ] Pressing `Esc` dismisses the active overlay (`AppMenu`, `QuickSettingsPanel`, or `PowerMenu`).
-- [ ] Robolectric tests for `Enter`, `Shift+Enter`, calculator `Enter`, and `Esc` dismissal.
+- [x] In App Menu search, `Enter` launches the top matched app (or copies calculator result); `Shift+Enter` or clicking the bottom row performs web search.
+- [x] Pressing `Esc` dismisses the active overlay (`AppMenu`, `QuickSettingsPanel`, or `PowerMenu`).
+- [x] Robolectric tests for `Enter`, `Shift+Enter`, calculator `Enter`, and `Esc` dismissal.
 
 ## Phase 5 — Laptop Window Management Shortcuts (Shizuku)
 - [ ] `Alt+Tab` / `Alt+Shift+Tab` to cycle/switch recent running tasks via `moveTaskToFront`.

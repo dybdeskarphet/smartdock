@@ -103,6 +103,8 @@ class AppAdapter(
         return apps.size
     }
 
+    fun getFirstApp(): App? = apps.firstOrNull()
+
     fun updateApps(newApps: List<App>) {
         val snapshot = newApps.toList()
         this.allApps.clear()

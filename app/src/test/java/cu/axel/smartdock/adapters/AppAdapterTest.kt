@@ -51,8 +51,15 @@ class AppAdapterTest {
         // Calculator expression yields synthetic .calc entry
         adapter.filter("6*7")
         assertEquals(1, adapter.itemCount)
+        assertEquals("42.0", adapter.getFirstApp()?.name)
+        assertEquals("${context.packageName}.calc", adapter.getFirstApp()?.packageName)
         adapter.onBindViewHolder(holder, 0)
         assertEquals("42.0", holder.nameTv.text.toString())
+
+        // No match yields null first app
+        adapter.filter("zzzzz")
+        assertEquals(0, adapter.itemCount)
+        assertEquals(null, adapter.getFirstApp())
     }
 
     @Test

@@ -7,10 +7,12 @@ import android.view.KeyEvent
 import androidx.core.content.edit
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
+import cu.axel.smartdock.models.App
 import cu.axel.smartdock.models.AppTask
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -86,5 +88,51 @@ class KeyboardShortcutHandlerTest {
         verify(exactly = 1) {
             callbacks.performGlobalAction(AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
         }
+    }
+
+    @Test
+    fun escapeKey_consumesEventOnlyWhenOverlayDismissed() {
+        every { callbacks.dismissActiveOverlay() } returns false
+        assertFalse(handler.handleKeyEvent(keyUp(KeyEvent.KEYCODE_ESCAPE)))
+
+        every { callbacks.dismissActiveOverlay() } returns true
+        assertTrue(handler.handleKeyEvent(keyUp(KeyEvent.KEYCODE_ESCAPE)))
+        verify(exactly = 2) { callbacks.dismissActiveOverlay() }
+    }
+
+    @Test
+    fun resolveSearchEnterAction_launchesTopMatchOrCalcAndWebSearchesOnShiftOrNoMatch() {
+        val termux = App("Termux", "com.termux", ColorDrawable(0))
+        val calc = App("42.0", "cu.axel.smartdock.calc", ColorDrawable(0))
+
+        // Enter with matched app launches top app
+        assertEquals(
+            SearchEnterAction.LaunchApp(termux),
+            resolveSearchEnterAction("ter", shiftPressed = false, firstMatch = termux)
+        )
+        // Enter with calculator result selects calc entry (copies result via onAppClicked)
+        assertEquals(
+            SearchEnterAction.LaunchApp(calc),
+            resolveSearchEnterAction("6*7", shiftPressed = false, firstMatch = calc)
+        )
+        // Shift+Enter forces web search even when an app matches
+        assertEquals(
+            SearchEnterAction.WebSearch("ter"),
+            resolveSearchEnterAction("ter", shiftPressed = true, firstMatch = termux)
+        )
+        // Enter with no matched app falls back to web search
+        assertEquals(
+            SearchEnterAction.WebSearch("weather"),
+            resolveSearchEnterAction("weather", shiftPressed = false, firstMatch = null)
+        )
+        // Short/empty query does nothing
+        assertEquals(
+            SearchEnterAction.None,
+            resolveSearchEnterAction("t", shiftPressed = false, firstMatch = termux)
+        )
+        assertEquals(
+            SearchEnterAction.None,
+            resolveSearchEnterAction("   ", shiftPressed = true, firstMatch = null)
+        )
     }
 }

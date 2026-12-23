@@ -25,6 +25,7 @@ class KeyboardShortcutHandler(
         fun launchTaskNewInstance(mode: String?, packageName: String, rememberMode: Boolean)
         fun moveTaskToDisplayIndex(packageName: String, displayIndex: Int)
         fun toggleAppMenu()
+        fun dismissActiveOverlay(): Boolean
     }
 
     fun handleKeyEvent(event: KeyEvent): Boolean {
@@ -165,6 +166,8 @@ class KeyboardShortcutHandler(
                 callbacks.toggleAppMenu()
                 true
             } else false
+
+            KeyEvent.KEYCODE_ESCAPE -> callbacks.dismissActiveOverlay()
 
             else -> false
         }

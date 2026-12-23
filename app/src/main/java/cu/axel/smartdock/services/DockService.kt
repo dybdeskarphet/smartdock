@@ -163,6 +163,27 @@ internal const val ACTION_SNAP_RIGHT = "snap_right"
 internal const val ACTION_CLOSE = "close"
 internal const val ACTION_BACK = "back"
 
+internal sealed class SearchEnterAction {
+    data class LaunchApp(val app: App) : SearchEnterAction()
+    data class WebSearch(val query: String) : SearchEnterAction()
+    data object None : SearchEnterAction()
+}
+
+internal fun resolveSearchEnterAction(
+    query: String,
+    shiftPressed: Boolean,
+    firstMatch: App?
+): SearchEnterAction {
+    val trimmed = query.trim()
+    if (trimmed.length <= 1) return SearchEnterAction.None
+    if (shiftPressed) return SearchEnterAction.WebSearch(trimmed)
+    return if (firstMatch != null) {
+        SearchEnterAction.LaunchApp(firstMatch)
+    } else {
+        SearchEnterAction.WebSearch(trimmed)
+    }
+}
+
 internal fun computeAccessibilityEventTypes(customToastsEnabled: Boolean): Int {
     var types = AccessibilityEvent.TYPE_WINDOWS_CHANGED
     if (customToastsEnabled) {
@@ -371,6 +392,10 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
 
                 override fun toggleAppMenu() {
                     if (viewsInitialized) this@DockService.toggleAppMenu()
+                }
+
+                override fun dismissActiveOverlay(): Boolean {
+                    return if (viewsInitialized) this@DockService.dismissActiveOverlay() else false
                 }
             }
         )
@@ -963,6 +988,39 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
 
         windowManager.updateViewLayout(dock, dockLayoutParams)
+    }
+
+    private fun dismissActiveOverlay(): Boolean {
+        return when {
+            appMenuVisible -> {
+                hideAppMenu()
+                true
+            }
+            quickSettingsPanelVisible -> {
+                hideQuickSettingsPanel()
+                true
+            }
+            powerMenuVisible -> {
+                hidePowerMenu()
+                true
+            }
+            else -> false
+        }
+    }
+
+    private fun launchWebSearch(query: String) {
+        try {
+            launchApp(
+                null, null,
+                Intent(
+                    Intent.ACTION_VIEW,
+                    ("https://www.google.com/search?q="
+                            + URLEncoder.encode(query, "UTF-8")).toUri()
+                )
+            )
+        } catch (e: UnsupportedEncodingException) {
+            throw RuntimeException(e)
+        }
     }
 
     private fun toggleAppMenu() {
@@ -2438,18 +2496,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             hideAppMenu()
         }
         searchTv.setOnClickListener {
-            try {
-                launchApp(
-                    null, null,
-                    Intent(
-                        Intent.ACTION_VIEW,
-                        ("https://www.google.com/search?q="
-                                + URLEncoder.encode(searchEt.text.toString(), "UTF-8")).toUri()
-                    )
-                )
-            } catch (e: UnsupportedEncodingException) {
-                throw RuntimeException(e)
-            }
+            launchWebSearch(searchEt.text.toString())
         }
 
         searchEt.addTextChangedListener { text ->
@@ -2470,23 +2517,26 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
 
         searchEt.setOnKeyListener { _, code, event ->
             if (event.action == KeyEvent.ACTION_DOWN) {
-                if (code == KeyEvent.KEYCODE_ENTER && searchEt.text.toString().length > 1) {
-                    try {
-                        launchApp(
-                            null, null,
-                            Intent(
-                                Intent.ACTION_VIEW,
-                                ("https://www.google.com/search?q="
-                                        + URLEncoder.encode(
-                                    searchEt.text.toString(),
-                                    "UTF-8"
-                                )).toUri()
-                            )
-                        )
-                    } catch (e: UnsupportedEncodingException) {
-                        throw RuntimeException(e)
-                    }
+                if (code == KeyEvent.KEYCODE_ESCAPE) {
+                    hideAppMenu()
                     return@setOnKeyListener true
+                } else if (code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER) {
+                    val appAdapter = appsGv.adapter as? AppAdapter
+                    when (val action = resolveSearchEnterAction(
+                        searchEt.text.toString(),
+                        event.isShiftPressed,
+                        appAdapter?.getFirstApp()
+                    )) {
+                        is SearchEnterAction.LaunchApp -> {
+                            onAppClicked(action.app, searchEt)
+                            return@setOnKeyListener true
+                        }
+                        is SearchEnterAction.WebSearch -> {
+                            launchWebSearch(action.query)
+                            return@setOnKeyListener true
+                        }
+                        SearchEnterAction.None -> Unit
+                    }
                 } else if (code == KeyEvent.KEYCODE_DPAD_DOWN)
                     appsGv.requestFocus()
             }
