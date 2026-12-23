@@ -1265,20 +1265,22 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             if (name!!.isNotEmpty()) userNameTv.text = name
             val iconUri = sharedPreferences.getString("user_icon_uri", "default")
             if (iconUri != null && iconUri != "default") {
-                if (iconUri == cachedAvatarUri && cachedAvatarBitmap != null) {
-                    avatarIv.setImageBitmap(cachedAvatarBitmap)
+                val cached = cachedAvatarBitmap
+                if (iconUri == cachedAvatarUri && cached != null && !cached.isRecycled) {
+                    avatarIv.setImageBitmap(cached)
                 } else {
                     avatarIv.setImageResource(R.drawable.ic_user)
+                    val targetMenu = appMenu
                     avatarLoadJob?.cancel()
                     avatarLoadJob = serviceScope.launch {
                         val icon = withContext(Dispatchers.IO) {
                             val bitmap = Utils.getBitmapFromUri(context, Uri.parse(iconUri))
                             Utils.getCircularBitmap(bitmap)
                         }
-                        if (icon != null) {
+                        if (icon != null && !icon.isRecycled) {
                             cachedAvatarUri = iconUri
                             cachedAvatarBitmap = icon
-                            if (appMenuVisible) {
+                            if (appMenuVisible && appMenu === targetMenu) {
                                 avatarIv.setImageBitmap(icon)
                             }
                         }
@@ -1302,6 +1304,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
     }
 
     fun hideAppMenu() {
+        avatarLoadJob?.cancel()
         searchEt.setText("")
         // Reset filter
         val adapter = appsGv.adapter
@@ -2834,9 +2837,23 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
     }
 
     private fun restartUI() {
+        runningTasksJob?.cancel()
+        avatarLoadJob?.cancel()
+        hideDockRunnable?.let { dockHandler.removeCallbacks(it) }
+        hideDockRunnable = null
+        cachedInstalledApps = null
+        cachedAvatarUri = null
+        cachedAvatarBitmap = null
+        lastAppMenuLarge = null
+        lastFavoritesLarge = null
+        PinnedAppsRepository.invalidate()
+        PinnedShortcutsRepository.invalidate()
+        AppMetadataCache.invalidateAll()
+        ColorUtils.clearDominantColorCache()
         removeAllViews()
         createViews()
         updateBatteryBtn()
+        loadIconPackAsync(sharedPreferences.getString("icon_pack", "")!!)
         if (sharedPreferences.getBoolean("pin_dock", true))
             pinDock()
         else
