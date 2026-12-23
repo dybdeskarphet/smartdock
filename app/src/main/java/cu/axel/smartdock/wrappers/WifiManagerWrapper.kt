@@ -37,38 +37,57 @@ class WifiManagerWrapper {
             binder = ShizukuBinderWrapper(SystemServiceHelper.getSystemService("wifi"))
             binder?.linkToDeath(deathRecipient, 0)
             wifiManager = IWifiManager.Stub.asInterface(binder)
-            getScanResultsMethod = wifiManager!!.javaClass.getDeclaredMethod(
-                "getScanResults",
-                String::class.java, String::class.java
-            )
-            getConnectionInfoMethod = wifiManager!!.javaClass.getDeclaredMethod(
-                "getConnectionInfo",
-                String::class.java, String::class.java
-            )
-            val parceledListSliceClass =
-                Class.forName("com.android.wifi.x.com.android.modules.utils.ParceledListSlice")
-            getListMethod = parceledListSliceClass.getDeclaredMethod("getList")
+            val manager = wifiManager ?: return
+            getScanResultsMethod = runCatching {
+                manager.javaClass.getDeclaredMethod(
+                    "getScanResults",
+                    String::class.java, String::class.java
+                )
+            }.getOrNull()
+            getConnectionInfoMethod = runCatching {
+                manager.javaClass.getDeclaredMethod(
+                    "getConnectionInfo",
+                    String::class.java, String::class.java
+                )
+            }.getOrNull()
+            getListMethod = runCatching {
+                val parceledListSliceClass =
+                    Class.forName("com.android.wifi.x.com.android.modules.utils.ParceledListSlice")
+                parceledListSliceClass.getDeclaredMethod("getList")
+            }.getOrNull()
         }
     }
 
     fun isAlive() = binder?.isBinderAlive == true && wifiManager != null
 
     fun setWifiEnabled(enabled: Boolean): Boolean {
-        return wifiManager?.setWifiEnabled("com.android.shell", enabled) ?: false
-    }
-    fun getConnectionInfo(): WifiInfo? {
-        return getConnectionInfoMethod!!.invoke(wifiManager, "com.android.shell", "") as WifiInfo?
+        return runCatching { wifiManager?.setWifiEnabled("com.android.shell", enabled) }
+            .getOrNull() ?: false
     }
 
+    fun getConnectionInfo(): WifiInfo? {
+        return runCatching {
+            val manager = wifiManager ?: return null
+            getConnectionInfoMethod?.invoke(manager, "com.android.shell", "") as? WifiInfo
+        }.getOrNull()
+    }
+
+    @Suppress("UNCHECKED_CAST")
     fun getScanResults(): List<ScanResult> {
-        val results = getScanResultsMethod!!.invoke(wifiManager, "com.android.shell", "")
-        if (results is ArrayList<*>)
-            return results as ArrayList<ScanResult>
-        val list = getListMethod!!.invoke(results) as ArrayList<ScanResult>
-        return list
+        return runCatching {
+            val manager = wifiManager ?: return emptyList()
+            val results = getScanResultsMethod?.invoke(manager, "com.android.shell", "")
+                ?: return emptyList()
+            when {
+                results is List<*> -> results.filterIsInstance<ScanResult>()
+                getListMethod != null -> (getListMethod?.invoke(results) as? List<*>)
+                    ?.filterIsInstance<ScanResult>() ?: emptyList()
+                else -> emptyList()
+            }
+        }.getOrDefault(emptyList())
     }
 
     fun startScan() {
-        wifiManager?.startScan("com.android.shell", "")
+        runCatching { wifiManager?.startScan("com.android.shell", "") }
     }
 }

@@ -41,12 +41,14 @@ class BluetoothManagerWrapper {
 
     @RequiresApi(Build.VERSION_CODES.S)
     fun setBluetoothEnabled(enabled: Boolean): Boolean {
-        val packageName = "com.android.shell"
-        val attributionSource =
-            AttributionSource.Builder(Shizuku.getUid()).setPackageName(packageName).build()
-        return if (enabled)
-            bluetoothManager?.enable(attributionSource) ?: false
-        else
-            bluetoothManager?.disable(attributionSource, true) ?: false
+        return runCatching {
+            val packageName = "com.android.shell"
+            val attributionSource =
+                AttributionSource.Builder(Shizuku.getUid()).setPackageName(packageName).build()
+            if (enabled)
+                bluetoothManager?.enable(attributionSource) ?: false
+            else
+                bluetoothManager?.disable(attributionSource, true) ?: false
+        }.getOrDefault(false)
     }
 }

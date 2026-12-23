@@ -36,15 +36,14 @@ class ActivityManagerWrapper {
     fun isAlive() = binder?.isBinderAlive == true && activityManager != null
 
     fun getRunningTasks(max: Int): List<ActivityManager.RunningTaskInfo> {
-        val tasks = activityManager?.getTasks(max)
-        return tasks ?: emptyList()
+        return runCatching { activityManager?.getTasks(max) }.getOrNull() ?: emptyList()
     }
 
     fun resizeTask(taskId: Int, bounds: Rect) {
-        activityManager?.resizeTask(taskId, bounds, 0)
+        runCatching { activityManager?.resizeTask(taskId, bounds, 0) }
     }
 
     fun removeTask(taskId: Int): Boolean {
-        return activityManager?.removeTask(taskId) ?: false
+        return runCatching { activityManager?.removeTask(taskId) }.getOrNull() ?: false
     }
 }
