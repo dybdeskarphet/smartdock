@@ -56,6 +56,7 @@ import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.View.OnTouchListener
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.animation.AccelerateDecelerateInterpolator
@@ -204,6 +205,57 @@ internal fun dockActionToResizeMode(actionId: String): String? = when (actionId)
     else -> null
 }
 
+internal data class DockSizeMetrics(
+    val iconSizeDp: Int,
+    val iconTopMarginDp: Int,
+    val navButtonSizeDp: Int,
+    val navButtonMarginDp: Int,
+    val navButtonPaddingDp: Int,
+    val pinButtonSizeDp: Int,
+    val pinButtonPaddingDp: Int,
+    val taskItemWidthDp: Int
+)
+
+internal fun computeDockSizeMetrics(dockHeightDp: Int): DockSizeMetrics {
+    if (dockHeightDp >= 52) {
+        return DockSizeMetrics(
+            iconSizeDp = 40,
+            iconTopMarginDp = 8,
+            navButtonSizeDp = 40,
+            navButtonMarginDp = 6,
+            navButtonPaddingDp = 10,
+            pinButtonSizeDp = 35,
+            pinButtonPaddingDp = 8,
+            taskItemWidthDp = 52
+        )
+    }
+    val clamped = dockHeightDp.coerceIn(36, 51)
+    val iconSize = (clamped - 12).coerceIn(24, 38)
+    val topMargin = if (clamped <= 42) 3 else 5
+    val navSize = (clamped - 10).coerceIn(26, 38)
+    val navMargin = if (clamped <= 42) 3 else 5
+    val navPadding = (navSize / 4).coerceIn(5, 9)
+    val pinSize = (clamped - 12).coerceIn(24, 34)
+    val pinPadding = (pinSize / 4).coerceIn(5, 8)
+    val itemWidth = (iconSize + 12).coerceAtLeast(36)
+    return DockSizeMetrics(
+        iconSizeDp = iconSize,
+        iconTopMarginDp = topMargin,
+        navButtonSizeDp = navSize,
+        navButtonMarginDp = navMargin,
+        navButtonPaddingDp = navPadding,
+        pinButtonSizeDp = pinSize,
+        pinButtonPaddingDp = pinPadding,
+        taskItemWidthDp = itemWidth
+    )
+}
+
+internal fun computeVolumeAdjustDirection(vScroll: Float): Int = when {
+    vScroll > 0f -> AudioManager.ADJUST_RAISE
+    vScroll < 0f -> AudioManager.ADJUST_LOWER
+    else -> AudioManager.ADJUST_SAME
+}
+
 internal fun computeDockTasksWidth(
     appCount: Int,
     itemWidth: Int,
@@ -304,6 +356,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
     private lateinit var tasks: ArrayList<AppTask>
     private var lastUpdate: Long = 0
     private var dockHeight: Int = 0
+    private var dockHeightDp: Int = 56
     private lateinit var handleLayoutParams: WindowManager.LayoutParams
     private lateinit var launcherApps: LauncherApps
     private lateinit var displayManager: DisplayManager
@@ -760,6 +813,10 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
 
     override fun onDockAppLongClicked(app: DockApp, view: View) {
         showDockAppContextMenu(app, view)
+    }
+
+    override fun onDockAppMiddleClicked(app: DockApp, view: View) {
+        launchApp(getDefaultLaunchMode(app.packageName), app.packageName, newInstance = true)
     }
 
     override fun onAppClicked(app: App, item: View) {
@@ -1625,13 +1682,49 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         }
     }
 
+    private fun applyCompactDockSizing() {
+        val metrics = computeDockSizeMetrics(dockHeightDp)
+        val navPx = Utils.dpToPx(context, metrics.navButtonSizeDp)
+        val navMarginPx = Utils.dpToPx(context, metrics.navButtonMarginDp)
+        val navPadPx = Utils.dpToPx(context, metrics.navButtonPaddingDp)
+        val assistPadPx = Utils.dpToPx(context, (metrics.navButtonPaddingDp - 2).coerceAtLeast(4))
+
+        fun applyNavSize(view: View, paddingPx: Int) {
+            val lp = view.layoutParams
+            lp.width = navPx
+            lp.height = navPx
+            if (lp is ViewGroup.MarginLayoutParams) {
+                lp.setMargins(navMarginPx, navMarginPx, navMarginPx, navMarginPx)
+            }
+            view.layoutParams = lp
+            if (paddingPx >= 0) view.setPadding(paddingPx)
+        }
+
+        applyNavSize(appsBtn, -1)
+        applyNavSize(backBtn, navPadPx)
+        applyNavSize(homeBtn, navPadPx)
+        applyNavSize(recentBtn, navPadPx)
+        applyNavSize(assistBtn, assistPadPx)
+
+        val pinPx = Utils.dpToPx(context, metrics.pinButtonSizeDp)
+        val pinPadPx = Utils.dpToPx(context, metrics.pinButtonPaddingDp)
+        val pinLp = pinBtn.layoutParams
+        pinLp.width = pinPx
+        pinLp.height = pinPx
+        pinBtn.layoutParams = pinLp
+        pinBtn.setPadding(pinPadPx)
+    }
+
     private fun updateDockHeight() {
-        dockHeight =
-            Utils.dpToPx(context, sharedPreferences.getString("dock_height", "56")!!.toInt())
+        dockHeightDp = (sharedPreferences.getString("dock_height", "56")!!.toIntOrNull() ?: 56)
+            .coerceIn(36, 70)
+        dockHeight = Utils.dpToPx(context, dockHeightDp)
+        applyCompactDockSizing()
         if (isPinned) {
             dockLayoutParams.height = dockHeight
             windowManager.updateViewLayout(dock, dockLayoutParams)
         }
+        updateRunningTasks(recreateAdapter = true)
     }
 
     private fun placeRunningApps() {
@@ -1703,7 +1796,8 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             if (!viewsInitialized) return@launch
             tasks = fetchedTasks
 
-            val gridSize = Utils.dpToPx(context, 52)
+            val metrics = computeDockSizeMetrics(dockHeightDp)
+            val gridSize = Utils.dpToPx(context, metrics.taskItemWidthDp)
             val targetWidth = computeDockTasksWidth(
                 appCount = dockApps.size,
                 itemWidth = gridSize,
@@ -1720,7 +1814,14 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             if (adapter is DockAppAdapter && !recreateAdapter)
                 adapter.updateApps(dockApps)
             else
-                tasksGv.adapter = DockAppAdapter(context, dockApps, this@DockService, iconPackUtils)
+                tasksGv.adapter = DockAppAdapter(
+                    context,
+                    dockApps,
+                    this@DockService,
+                    iconPackUtils,
+                    metrics.iconSizeDp,
+                    metrics.iconTopMarginDp
+                )
         }
     }
 
@@ -2445,6 +2546,25 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         statusArea.setOnClickListener {
             toggleQuickSettingsPanel(1)
         }
+        val volumeScrollListener = View.OnGenericMotionListener { _, event ->
+            if (event.action == MotionEvent.ACTION_SCROLL) {
+                val direction = computeVolumeAdjustDirection(
+                    event.getAxisValue(MotionEvent.AXIS_VSCROLL)
+                )
+                if (direction != AudioManager.ADJUST_SAME) {
+                    val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
+                    audioManager.adjustStreamVolume(
+                        AudioManager.STREAM_MUSIC,
+                        direction,
+                        AudioManager.FLAG_SHOW_UI
+                    )
+                    return@OnGenericMotionListener true
+                }
+            }
+            false
+        }
+        statusArea.setOnGenericMotionListener(volumeScrollListener)
+        volumeBtn.setOnGenericMotionListener(volumeScrollListener)
         dateTv.setOnClickListener {
             launchApp(
                 null,
@@ -2459,8 +2579,10 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             true
         }
 
-        dockHeight =
-            Utils.dpToPx(context, sharedPreferences.getString("dock_height", "56")!!.toInt())
+        dockHeightDp = (sharedPreferences.getString("dock_height", "56")!!.toIntOrNull() ?: 56)
+            .coerceIn(36, 70)
+        dockHeight = Utils.dpToPx(context, dockHeightDp)
+        applyCompactDockSizing()
         dockLayoutParams =
             Utils.makeWindowParams(-1, dockHeight, context, preferSecondaryDisplay)
         dockLayoutParams.screenOrientation =

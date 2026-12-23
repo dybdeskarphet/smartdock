@@ -3,12 +3,15 @@ package cu.axel.smartdock.adapters
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.view.MotionEvent
 import android.view.View
+import android.widget.FrameLayout
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import cu.axel.smartdock.models.AppTask
 import cu.axel.smartdock.models.DockApp
 import cu.axel.smartdock.utils.AppUtils
+import cu.axel.smartdock.utils.Utils
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -81,5 +84,47 @@ class DockAppAdapterTest {
             )
         )
         assertEquals(1, insertEvents)
+    }
+
+    @Test
+    fun bindViewHolder_setsTooltipCompactSizingAndHandlesMiddleClick() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        var middleClickedPkg: String? = null
+        val listener = object : DockAppAdapter.OnDockAppClickListener {
+            override fun onDockAppClicked(app: DockApp, view: View) {}
+            override fun onDockAppLongClicked(app: DockApp, view: View) {}
+            override fun onDockAppMiddleClicked(app: DockApp, view: View) {
+                middleClickedPkg = app.packageName
+            }
+        }
+        val app = DockApp(AppTask(7, "Termux", "com.termux", ColorDrawable(Color.DKGRAY)))
+        val adapter = DockAppAdapter(
+            context,
+            arrayListOf(app),
+            listener,
+            iconPackUtils = null,
+            iconSizeDp = 28,
+            iconTopMarginDp = 3
+        )
+        val holder = adapter.onCreateViewHolder(FrameLayout(context), 0)
+        adapter.onBindViewHolder(holder, 0)
+
+        assertEquals(Utils.dpToPx(context, 28), holder.iconIv.layoutParams.width)
+        assertEquals(Utils.dpToPx(context, 28), holder.iconIv.layoutParams.height)
+        assertEquals("Termux", holder.itemView.tooltipText?.toString())
+        assertEquals("Termux", holder.itemView.contentDescription?.toString())
+
+        val props = arrayOf(MotionEvent.PointerProperties().apply { id = 0 })
+        val coords = arrayOf(MotionEvent.PointerCoords().apply { x = 10f; y = 10f })
+        val middleClick = MotionEvent.obtain(
+            0L, 0L, MotionEvent.ACTION_DOWN, 1, props, coords,
+            0, MotionEvent.BUTTON_TERTIARY, 1f, 1f, 0, 0, 0, 0
+        )
+        try {
+            holder.itemView.dispatchTouchEvent(middleClick)
+        } finally {
+            middleClick.recycle()
+        }
+        assertEquals("com.termux", middleClickedPkg)
     }
 }

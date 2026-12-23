@@ -107,10 +107,11 @@ class AdvancedPreferences : PreferenceFragmentCompat() {
                 slider.isTickVisible = false
                 slider.labelBehavior = LabelFormatter.LABEL_GONE
                 slider.stepSize = 1f
-                slider.value =
-                    dockHeight.sharedPreferences!!.getString(dockHeight.key, "56")!!.toFloat()
-                slider.valueFrom = 50f
+                slider.valueFrom = 36f
                 slider.valueTo = 70f
+                slider.value =
+                    (dockHeight.sharedPreferences!!.getString(dockHeight.key, "56")!!
+                        .toFloatOrNull() ?: 56f).coerceIn(36f, 70f)
                 slider.addOnChangeListener { _, value, _
                     ->
                     dockHeight.sharedPreferences!!.edit {

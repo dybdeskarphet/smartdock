@@ -7,6 +7,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.appcompat.widget.TooltipCompat
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
@@ -18,8 +19,12 @@ import cu.axel.smartdock.utils.IconPackUtils
 import cu.axel.smartdock.utils.Utils
 
 class DockAppAdapter(
-    private val context: Context, private var apps: ArrayList<DockApp>,
-    private val listener: OnDockAppClickListener, private val iconPackUtils: IconPackUtils?
+    private val context: Context,
+    private var apps: ArrayList<DockApp>,
+    private val listener: OnDockAppClickListener,
+    private val iconPackUtils: IconPackUtils?,
+    private val iconSizeDp: Int = 40,
+    private val iconTopMarginDp: Int = 8
 ) : RecyclerView.Adapter<DockAppAdapter.ViewHolder>() {
     private var iconBackground = 0
     private val iconPadding: Int
@@ -30,6 +35,7 @@ class DockAppAdapter(
     interface OnDockAppClickListener {
         fun onDockAppClicked(app: DockApp, view: View)
         fun onDockAppLongClicked(app: DockApp, view: View)
+        fun onDockAppMiddleClicked(app: DockApp, view: View) {}
     }
 
     init {
@@ -48,7 +54,15 @@ class DockAppAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, arg1: Int): ViewHolder {
         val itemLayoutView =
             LayoutInflater.from(parent.context).inflate(R.layout.app_task_entry, null)
-        return ViewHolder(itemLayoutView)
+        val holder = ViewHolder(itemLayoutView)
+        val iconPx = Utils.dpToPx(context, iconSizeDp)
+        holder.iconIv.layoutParams.width = iconPx
+        holder.iconIv.layoutParams.height = iconPx
+        val containerParams = (holder.iconIv.parent as? View)?.layoutParams
+        if (containerParams is ViewGroup.MarginLayoutParams) {
+            containerParams.topMargin = Utils.dpToPx(context, iconTopMarginDp)
+        }
+        return holder
     }
 
     override fun onBindViewHolder(viewHolder: ViewHolder, position: Int) {
@@ -96,6 +110,8 @@ class DockAppAdapter(
                 )
             )
         }
+        TooltipCompat.setTooltipText(viewHolder.itemView, app.name)
+        viewHolder.itemView.contentDescription = app.name
         viewHolder.bind(app, listener)
     }
 
@@ -149,6 +165,12 @@ class DockAppAdapter(
             itemView.setOnTouchListener { view, event ->
                 if (event.buttonState == MotionEvent.BUTTON_SECONDARY) {
                     listener.onDockAppLongClicked(app, view)
+                    return@setOnTouchListener true
+                }
+                if (event.actionMasked == MotionEvent.ACTION_DOWN &&
+                    (event.buttonState and MotionEvent.BUTTON_TERTIARY) != 0
+                ) {
+                    listener.onDockAppMiddleClicked(app, view)
                     return@setOnTouchListener true
                 }
                 false

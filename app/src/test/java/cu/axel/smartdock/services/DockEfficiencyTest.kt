@@ -1,6 +1,7 @@
 package cu.axel.smartdock.services
 
 import android.content.Context
+import android.media.AudioManager
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import androidx.test.core.app.ApplicationProvider
@@ -35,5 +36,30 @@ class DockEfficiencyTest {
 
         Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         assertTrue(DeviceUtils.areAnimationsEnabled(context))
+    }
+
+    @Test
+    fun computeDockSizeMetrics_scalesCompactHeightsWithoutClippingAndPreservesDefault() {
+        val defaultMetrics = computeDockSizeMetrics(56)
+        assertEquals(40, defaultMetrics.iconSizeDp)
+        assertEquals(8, defaultMetrics.iconTopMarginDp)
+        assertEquals(52, defaultMetrics.taskItemWidthDp)
+
+        val compact36 = computeDockSizeMetrics(36)
+        assertEquals(24, compact36.iconSizeDp)
+        // icon + top margin + 3dp indicator + 3dp indicator margin must fit in 36dp
+        assertTrue(compact36.iconSizeDp + compact36.iconTopMarginDp + 6 <= 36)
+        assertTrue(compact36.navButtonSizeDp + compact36.navButtonMarginDp * 2 <= 36)
+
+        val compact44 = computeDockSizeMetrics(44)
+        assertTrue(compact44.iconSizeDp in 25..38)
+        assertTrue(compact44.iconSizeDp + compact44.iconTopMarginDp + 6 <= 44)
+    }
+
+    @Test
+    fun computeVolumeAdjustDirection_mapsVerticalScrollToRaiseLowerOrSame() {
+        assertEquals(AudioManager.ADJUST_RAISE, computeVolumeAdjustDirection(1.0f))
+        assertEquals(AudioManager.ADJUST_LOWER, computeVolumeAdjustDirection(-1.0f))
+        assertEquals(AudioManager.ADJUST_SAME, computeVolumeAdjustDirection(0.0f))
     }
 }

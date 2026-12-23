@@ -38,7 +38,7 @@ Living roadmap for making this fork fast, low-overhead, and genuinely budget-lap
 - [x] Unit tests in `KeyboardShortcutHandlerTest` covering all new shortcuts and edge cases.
 
 ## Phase 6 — Compact Laptop Taskbar & Mouse/Trackpad Ergonomics
-- [ ] Lower `dock_height` minimum from `50dp` to `36dp` in `AdvancedPreferences` and scale dock icon/nav dimensions cleanly when `dock_height < 48dp`.
-- [ ] Add hover tooltips (`TooltipCompat`) on dock icons showing app names.
-- [ ] Scroll wheel over dock volume/status area adjusts media volume; middle-click on dock icon launches a new instance.
-- [ ] Unit tests for compact dock scaling math and pointer/scroll routing.
+- [x] Lower `dock_height` minimum from `50dp` to `36dp` in `AdvancedPreferences` and scale dock icon/nav dimensions cleanly when `dock_height < 48dp`.
+- [x] Add hover tooltips (`TooltipCompat`) on dock icons showing app names.
+- [x] Scroll wheel over dock volume/status area adjusts media volume; middle-click on dock icon launches a new instance.
+- [x] Unit tests for compact dock scaling math and pointer/scroll routing.
