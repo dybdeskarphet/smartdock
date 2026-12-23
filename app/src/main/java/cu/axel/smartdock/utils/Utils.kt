@@ -49,21 +49,24 @@ object Utils {
         if (bitmap == null) return null
 
         //Copy the bitmap to avoid software rendering issues
-        val bitmapCopy = bitmap.copy(Bitmap.Config.ARGB_8888, false)
-        bitmap.recycle()
-        val result =
-            createBitmap(bitmapCopy.width, bitmapCopy.height)
+        val bitmapCopy = bitmap.copy(Bitmap.Config.ARGB_8888, false) ?: return null
+        val width = bitmapCopy.width
+        val height = bitmapCopy.height
+        if (bitmap != bitmapCopy) {
+            bitmap.recycle()
+        }
+        val result = createBitmap(width, height)
         val canvas = Canvas(result)
         val color = -0xbdbdbe
         val paint = Paint()
-        val rect = Rect(0, 0, bitmapCopy.width, bitmapCopy.height)
+        val rect = Rect(0, 0, width, height)
         paint.isAntiAlias = true
         canvas.drawARGB(0, 0, 0, 0)
         paint.color = color
         canvas.drawCircle(
-            (bitmapCopy.width / 2).toFloat(),
-            (bitmapCopy.height / 2).toFloat(),
-            (bitmap.width / 2).toFloat(),
+            width / 2f,
+            height / 2f,
+            minOf(width, height) / 2f,
             paint
         )
         paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
@@ -140,95 +143,74 @@ object Utils {
         return layoutParams
     }
 
+    private val BINARY_EXPR_REGEX =
+        Regex("^\\s*([0-9]+(?:\\.[0-9]+)?)\\s*([-+/*])\\s*([0-9]+(?:\\.[0-9]+)?)\\s*$")
+
     fun solve(expression: String): Double {
-        if (expression.contains("+")) return expression.split("\\+".toRegex())
-            .dropLastWhile { it.isEmpty() }
-            .toTypedArray()[0].toDouble() + expression.split("\\+".toRegex())
-            .dropLastWhile { it.isEmpty() }
-            .toTypedArray()[1].toDouble() else if (expression.contains("-")) return expression.split(
-            "-".toRegex()
-        ).dropLastWhile { it.isEmpty() }
-            .toTypedArray()[0].toDouble() - expression.split("-".toRegex())
-            .dropLastWhile { it.isEmpty() }.toTypedArray()[1].toDouble()
-        if (expression.contains("/")) return expression.split("/".toRegex())
-            .dropLastWhile { it.isEmpty() }
-            .toTypedArray()[0].toDouble() / expression.split("/".toRegex())
-            .dropLastWhile { it.isEmpty() }.toTypedArray()[1].toDouble()
-        return if (expression.contains("*")) expression.split("\\*".toRegex())
-            .dropLastWhile { it.isEmpty() }
-            .toTypedArray()[0].toDouble() * expression.split("\\*".toRegex())
-            .dropLastWhile { it.isEmpty() }.toTypedArray()[1].toDouble() else 0.0
+        val match = BINARY_EXPR_REGEX.matchEntire(expression) ?: return 0.0
+        val left = match.groupValues[1].toDoubleOrNull() ?: return 0.0
+        val op = match.groupValues[2]
+        val right = match.groupValues[3].toDoubleOrNull() ?: return 0.0
+        return when (op) {
+            "+" -> left + right
+            "-" -> left - right
+            "*" -> left * right
+            "/" -> if (right == 0.0) 0.0 else left / right
+            else -> 0.0
+        }
     }
 
     fun backupPreferences(context: Context, backupUri: Uri) {
         val allPrefs = PreferenceManager.getDefaultSharedPreferences(context).all
         val stringBuilder = StringBuilder()
         for ((key, value) in allPrefs) {
-            var type = "string"
-            if (value is Boolean) {
-                type = "boolean"
-            } else if (value is Int) {
-                type = "integer"
+            if (value == null || value is Set<*> || value.toString().contains("://")) continue
+            val type = when (value) {
+                is Boolean -> "boolean"
+                is Int -> "integer"
+                else -> "string"
             }
-            if (value !is Set<*> && !value.toString().contains("://"))
-                stringBuilder.append(type).append(" ").append(key).append(" ")
-                    .append(value.toString()).append("\n")
+            stringBuilder.append(type).append(" ").append(key).append(" ")
+                .append(value.toString().replace("\n", " ")).append("\n")
         }
         val content = stringBuilder.toString().trim { it <= ' ' }
-        var outputStream: OutputStream? = null
         try {
-            outputStream = context.contentResolver.openOutputStream(backupUri)
-            outputStream!!.write(content.toByteArray())
-            outputStream.flush()
-            Toast.makeText(context, R.string.preferences_saved, Toast.LENGTH_SHORT).show()
+            context.contentResolver.openOutputStream(backupUri)?.use { outputStream ->
+                outputStream.write(content.toByteArray())
+                outputStream.flush()
+                Toast.makeText(context, R.string.preferences_saved, Toast.LENGTH_SHORT).show()
+            }
         } catch (e: IOException) {
             e.printStackTrace()
-        } finally {
-            if (outputStream != null) {
-                try {
-                    outputStream.close()
-                } catch (_: IOException) {
-                }
-            }
         }
     }
 
     fun restorePreferences(context: Context, restoreUri: Uri) {
-        var inputStream: InputStream? = null
         try {
-            inputStream = context.contentResolver.openInputStream(restoreUri)
-            val bufferedReader = BufferedReader(InputStreamReader(inputStream))
-            val sharedPreferences = PreferenceManager.getDefaultSharedPreferences(context)
-            sharedPreferences.edit {
-
-                bufferedReader.readLines().forEach { line ->
-                    val contents =
-                        line.split(" ".toRegex()).dropLastWhile { it.isEmpty() }.toTypedArray()
-                    if (contents.size > 2) {
-                        val type = contents[0]
-                        val key = contents[1]
-                        val value = contents[2]
-                        when (type) {
-                            "boolean" -> putBoolean(key, java.lang.Boolean.parseBoolean(value))
-                            "integer" -> putInt(key, value.toInt())
-                            else -> putString(key, value)
+            context.contentResolver.openInputStream(restoreUri)?.use { inputStream ->
+                BufferedReader(InputStreamReader(inputStream)).use { bufferedReader ->
+                    val sharedPreferences = PreferenceManager.getDefaultSharedPreferences(context)
+                    sharedPreferences.edit {
+                        bufferedReader.forEachLine { line ->
+                            if (line.isBlank()) return@forEachLine
+                            val contents = line.split(" ", limit = 3)
+                            if (contents.size == 3) {
+                                val type = contents[0]
+                                val key = contents[1]
+                                val value = contents[2]
+                                when (type) {
+                                    "boolean" -> putBoolean(key, value.toBoolean())
+                                    "integer" -> value.toIntOrNull()?.let { putInt(key, it) }
+                                    else -> putString(key, value)
+                                }
+                            }
                         }
                     }
                 }
-
-                bufferedReader.close()
             }
             Toast.makeText(context, R.string.preferences_restored, Toast.LENGTH_SHORT).show()
         } catch (e: IOException) {
             e.printStackTrace()
-        } finally {
-            if (inputStream != null) {
-                try {
-                    inputStream.close()
-                } catch (e: IOException) {
-                    e.printStackTrace()
-                }
-            }
         }
     }
 

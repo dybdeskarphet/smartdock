@@ -21,35 +21,49 @@ class DBHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, null
             values.put(LaunchModesTable.COLUMN_LAUNCH_MODE, mode)
             val selection = LaunchModesTable.COLUMN_PACKAGE_NAME + " = ?"
             val selectionArgs = arrayOf(app)
-            val cursor = db.query(LaunchModesTable.TABLE_NAME, null, selection, selectionArgs, null, null, null)
-            if (cursor != null && cursor.count > 0) {
-                cursor.moveToFirst()
-                db.update(LaunchModesTable.TABLE_NAME, values, selection, selectionArgs)
-            } else {
-                db.insert(LaunchModesTable.TABLE_NAME, null, values)
+            db.query(
+                LaunchModesTable.TABLE_NAME,
+                null,
+                selection,
+                selectionArgs,
+                null,
+                null,
+                null
+            ).use { cursor ->
+                if (cursor.count > 0) {
+                    db.update(LaunchModesTable.TABLE_NAME, values, selection, selectionArgs)
+                } else {
+                    db.insert(LaunchModesTable.TABLE_NAME, null, values)
+                }
             }
-            cursor!!.close()
         } catch (_: Exception) {
         }
     }
 
     fun getLaunchMode(app: String): String? {
-        var mode: String? = null
-        try {
+        return try {
             val db = readableDatabase
             val selection = LaunchModesTable.COLUMN_PACKAGE_NAME + " = ?"
             val selectionArgs = arrayOf(app)
-            val cursor = db.query(LaunchModesTable.TABLE_NAME, null, selection, selectionArgs, null, null, null)
-            if (cursor != null && cursor.count > 0) {
-                cursor.moveToFirst()
-                //TODO: recheck this
-                val index = cursor.getColumnIndex(LaunchModesTable.COLUMN_LAUNCH_MODE)
-                mode = cursor.getString(index)
-                cursor.close()
+            db.query(
+                LaunchModesTable.TABLE_NAME,
+                null,
+                selection,
+                selectionArgs,
+                null,
+                null,
+                null
+            ).use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val index = cursor.getColumnIndex(LaunchModesTable.COLUMN_LAUNCH_MODE)
+                    if (index >= 0) cursor.getString(index) else null
+                } else {
+                    null
+                }
             }
         } catch (_: Exception) {
+            null
         }
-        return mode
     }
 
     companion object {
