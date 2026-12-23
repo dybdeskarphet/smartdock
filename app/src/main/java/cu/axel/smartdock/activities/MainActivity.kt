@@ -46,6 +46,14 @@ class MainActivity : AppCompatActivity() {
     private var hasStoragePermission = false
     private var settingsOverlaysAllowed = false
     private var hasShizukuPermission = false
+    private val binderReceivedListener = Shizuku.OnBinderReceivedListener {
+        if (Shizuku.pingBinder()) {
+            Log.e(packageName, "ready")
+        }
+    }
+    private val binderDeadListener = Shizuku.OnBinderDeadListener {
+        Log.e(packageName, "dead")
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
@@ -72,16 +80,14 @@ class MainActivity : AppCompatActivity() {
 
 
 
-        Shizuku.addBinderReceivedListener {
-            if (Shizuku.pingBinder()) {
-                Log.e(packageName, "ready")
-            }
-        }
+        Shizuku.addBinderReceivedListener(binderReceivedListener)
+        Shizuku.addBinderDeadListener(binderDeadListener)
+    }
 
-        Shizuku.addBinderDeadListener {
-            Log.e(packageName, "dead")
-        }
-
+    override fun onDestroy() {
+        Shizuku.removeBinderReceivedListener(binderReceivedListener)
+        Shizuku.removeBinderDeadListener(binderDeadListener)
+        super.onDestroy()
     }
 
     override fun onResume() {

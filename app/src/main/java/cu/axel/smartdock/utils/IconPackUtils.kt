@@ -111,7 +111,9 @@ class IconPackUtils(val context: Context) {
             }
             if (name.equals(ICON_BACK_TAG, ignoreCase = true)) {
                 val icon = parser.getAttributeValue(null, "img")
-                if (icon == null) {
+                if (icon != null) {
+                    iconBackStrings.add(icon)
+                } else {
                     for (i in 0 until parser.attributeCount) {
                         iconBackStrings.add(parser.getAttributeValue(i))
                     }

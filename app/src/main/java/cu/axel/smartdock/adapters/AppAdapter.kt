@@ -60,7 +60,7 @@ class AppAdapter(
     override fun onBindViewHolder(viewHolder: ViewHolder, position: Int) {
         val app = apps[position]
         val name = app.name
-        if (::query.isInitialized) {
+        if (::query.isInitialized && query.isNotEmpty()) {
             val spanStart =
                 name.lowercase(Locale.getDefault()).indexOf(query.lowercase(Locale.getDefault()))
             val spanEnd = spanStart + query.length
@@ -117,9 +117,6 @@ class AppAdapter(
 
     fun filter(query: String) {
         val results = ArrayList<App>()
-        if (query.isEmpty()) {
-            this.query = ""
-        }
         if (query.length > 1) {
             if (query.matches("^[0-9]+(\\.[0-9]+)?[-+/*][0-9]+(\\.[0-9]+)?".toRegex())) {
                 results.add(
@@ -142,6 +139,7 @@ class AppAdapter(
             apps = results
             this.query = query
         } else {
+            this.query = ""
             apps = allApps
         }
         notifyDataSetChanged()

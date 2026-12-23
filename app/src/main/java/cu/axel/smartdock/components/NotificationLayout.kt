@@ -68,8 +68,8 @@ class NotificationLayout(
             )
                 return
             val extras = notification.extras
-            var notificationTitle = extras.getString(Notification.EXTRA_TITLE)
-            if (notificationTitle == null) notificationTitle =
+            var notificationTitle = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+            if (notificationTitle.isNullOrEmpty()) notificationTitle =
                 AppUtils.getPackageLabel(context, sbn.packageName)
             val notificationText = extras.getCharSequence(Notification.EXTRA_TEXT)
             ColorUtils.applyMainColor(
@@ -84,7 +84,6 @@ class NotificationLayout(
                 notificationIconIv.setImageIcon(notification.getLargeIcon())
                 notificationIconIv.background = null
             } else {
-                notification.smallIcon.setTint(Color.WHITE)
                 notificationIconIv.setBackgroundResource(R.drawable.circle)
                 ColorUtils.applySecondaryColor(
                     context, sharedPreferences,
@@ -92,7 +91,13 @@ class NotificationLayout(
                 )
                 val padding = Utils.dpToPx(context, 14)
                 notificationIconIv.setPadding(padding, padding, padding, padding)
-                notificationIconIv.setImageIcon(notification.smallIcon)
+                val smallIcon = notification.smallIcon
+                if (smallIcon != null) {
+                    smallIcon.setTint(Color.WHITE)
+                    notificationIconIv.setImageIcon(smallIcon)
+                } else {
+                    notificationIconIv.setImageDrawable(AppUtils.getAppIcon(context, sbn.packageName))
+                }
             }
 
             val progress = extras.getInt(Notification.EXTRA_PROGRESS)

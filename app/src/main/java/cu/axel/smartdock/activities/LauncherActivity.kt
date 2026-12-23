@@ -254,7 +254,7 @@ open class LauncherActivity : AppCompatActivity(), OnAppClickListener,
         val location = IntArray(2)
         anchor.getLocationOnScreen(location)
         layoutParams.x = location[0]
-        layoutParams.y = location[1] + Utils.dpToPx(this, anchor.measuredHeight / 2)
+        layoutParams.y = location[1] + anchor.measuredHeight / 2
         view.setOnTouchListener { _, event ->
             if (event.action == MotionEvent.ACTION_OUTSIDE) {
                 windowManager.removeView(view)

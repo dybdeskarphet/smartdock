@@ -54,8 +54,8 @@ class NotificationAdapter(
             textView = viewHolder.notifText,
             actionsHeight = actionsHeight
         )
-        var notificationTitle = extras.getString(Notification.EXTRA_TITLE)
-        if (notificationTitle == null) notificationTitle =
+        var notificationTitle = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+        if (notificationTitle.isNullOrEmpty()) notificationTitle =
             AppUtils.getPackageLabel(context, sbn.packageName)
         val notificationText = extras.getCharSequence(Notification.EXTRA_TEXT)
         val progress = extras.getInt(Notification.EXTRA_PROGRESS)
@@ -74,7 +74,6 @@ class NotificationAdapter(
             viewHolder.notifIcon.setPadding(padding, padding, padding, padding)
             viewHolder.notifIcon.setImageIcon(notification.getLargeIcon())
         } else {
-            notification.smallIcon.setTint(Color.WHITE)
             viewHolder.notifIcon.setBackgroundResource(R.drawable.circle)
             ColorUtils.applySecondaryColor(
                 context, sharedPreferences,
@@ -82,7 +81,13 @@ class NotificationAdapter(
             )
             val padding = Utils.dpToPx(context, 14)
             viewHolder.notifIcon.setPadding(padding, padding, padding, padding)
-            viewHolder.notifIcon.setImageIcon(notification.smallIcon)
+            val smallIcon = notification.smallIcon
+            if (smallIcon != null) {
+                smallIcon.setTint(Color.WHITE)
+                viewHolder.notifIcon.setImageIcon(smallIcon)
+            } else {
+                viewHolder.notifIcon.setImageDrawable(AppUtils.getAppIcon(context, sbn.packageName))
+            }
         }
 
         viewHolder.bind(sbn, listener)
