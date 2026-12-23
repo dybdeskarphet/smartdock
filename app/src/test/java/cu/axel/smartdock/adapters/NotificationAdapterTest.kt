@@ -21,11 +21,19 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class NotificationAdapterTest {
 
-    private fun fakeSbn(pkg: String, title: CharSequence, clearable: Boolean): StatusBarNotification {
+    private fun fakeSbn(
+        pkg: String,
+        title: CharSequence,
+        clearable: Boolean,
+        actionTitle: String? = null
+    ): StatusBarNotification {
         val notification = Notification().apply {
             extras = Bundle().apply {
                 putCharSequence(Notification.EXTRA_TITLE, title)
                 putCharSequence(Notification.EXTRA_TEXT, "Body")
+            }
+            if (actionTitle != null) {
+                actions = arrayOf(Notification.Action(0, actionTitle, null))
             }
         }
         return mockk<StatusBarNotification>().apply {
@@ -33,6 +41,7 @@ class NotificationAdapterTest {
             every { this@apply.notification } returns notification
             every { isClearable } returns clearable
             every { key } returns "key:$pkg:$clearable"
+            every { postTime } returns 1000L
         }
     }
 
@@ -94,6 +103,15 @@ class NotificationAdapterTest {
 
         // Updating n1's title with same key -> targeted change, no full reset
         adapter.updateNotifications(arrayOf(n1Updated, n2))
+        assertEquals(0, fullResets)
+        assertEquals(1, changes)
+
+        // Swapping action label with identical action count (e.g. Play -> Pause) triggers rebind
+        val mediaPlay = fakeSbn("com.media", "Track", clearable = false, actionTitle = "Play")
+        val mediaPause = fakeSbn("com.media", "Track", clearable = false, actionTitle = "Pause")
+        adapter.updateNotifications(arrayOf(mediaPlay))
+        changes = 0
+        adapter.updateNotifications(arrayOf(mediaPause))
         assertEquals(0, fullResets)
         assertEquals(1, changes)
     }

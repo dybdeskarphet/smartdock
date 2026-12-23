@@ -128,17 +128,41 @@ class NotificationAdapter(
         override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean {
             val old = oldList[oldItemPosition]
             val new = newList[newItemPosition]
-            val oldExtras = old.notification.extras
-            val newExtras = new.notification.extras
-            return old.packageName == new.packageName &&
-                old.isClearable == new.isClearable &&
-                oldExtras?.getCharSequence(Notification.EXTRA_TITLE)?.toString() ==
-                newExtras?.getCharSequence(Notification.EXTRA_TITLE)?.toString() &&
-                oldExtras?.getCharSequence(Notification.EXTRA_TEXT)?.toString() ==
-                newExtras?.getCharSequence(Notification.EXTRA_TEXT)?.toString() &&
-                oldExtras?.getInt(Notification.EXTRA_PROGRESS) ==
-                newExtras?.getInt(Notification.EXTRA_PROGRESS) &&
-                (old.notification.actions?.size ?: 0) == (new.notification.actions?.size ?: 0)
+            val oldNotif = old.notification
+            val newNotif = new.notification
+            val oldExtras = oldNotif.extras
+            val newExtras = newNotif.extras
+            if (old.packageName != new.packageName ||
+                old.isClearable != new.isClearable ||
+                old.postTime != new.postTime ||
+                oldNotif.`when` != newNotif.`when` ||
+                oldNotif.contentIntent != newNotif.contentIntent ||
+                oldNotif.smallIcon !== newNotif.smallIcon ||
+                oldNotif.getLargeIcon() !== newNotif.getLargeIcon() ||
+                oldExtras?.getCharSequence(Notification.EXTRA_TITLE)?.toString() !=
+                newExtras?.getCharSequence(Notification.EXTRA_TITLE)?.toString() ||
+                oldExtras?.getCharSequence(Notification.EXTRA_TEXT)?.toString() !=
+                newExtras?.getCharSequence(Notification.EXTRA_TEXT)?.toString() ||
+                oldExtras?.getInt(Notification.EXTRA_PROGRESS) !=
+                newExtras?.getInt(Notification.EXTRA_PROGRESS)
+            ) {
+                return false
+            }
+            val oldActions = oldNotif.actions
+            val newActions = newNotif.actions
+            if ((oldActions?.size ?: 0) != (newActions?.size ?: 0)) return false
+            if (oldActions != null && newActions != null) {
+                for (i in oldActions.indices) {
+                    val oldAction = oldActions[i]
+                    val newAction = newActions[i]
+                    if (oldAction.title?.toString() != newAction.title?.toString() ||
+                        oldAction.actionIntent != newAction.actionIntent
+                    ) {
+                        return false
+                    }
+                }
+            }
+            return true
         }
     }
 
