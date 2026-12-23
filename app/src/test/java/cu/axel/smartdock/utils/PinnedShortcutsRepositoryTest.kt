@@ -1,11 +1,14 @@
 package cu.axel.smartdock.utils
 
+import android.content.ComponentName
 import android.content.Context
-import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
+import android.content.pm.ActivityInfo
 import androidx.test.core.app.ApplicationProvider
+import cu.axel.smartdock.activities.LauncherActivity
+import cu.axel.smartdock.activities.PinShortcutActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -66,5 +69,16 @@ class PinnedShortcutsRepositoryTest {
 
         // Clean up
         PinnedShortcutsRepository.writeEntries(context.filesDir, emptyList())
+    }
+
+    @Test
+    fun pinShortcutActivity_usesIsolatedTaskAffinitySoClearTaskDoesNotClearHomeTask() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val pm = context.packageManager
+        val pinInfo = pm.getActivityInfo(ComponentName(context, PinShortcutActivity::class.java), 0)
+        val homeInfo = pm.getActivityInfo(ComponentName(context, LauncherActivity::class.java), 0)
+
+        assertNotEquals(homeInfo.taskAffinity, pinInfo.taskAffinity)
+        assertEquals(ActivityInfo.LAUNCH_SINGLE_INSTANCE, pinInfo.launchMode)
     }
 }

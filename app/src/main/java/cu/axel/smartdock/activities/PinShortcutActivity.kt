@@ -16,8 +16,18 @@ import cu.axel.smartdock.utils.PinnedShortcutsRepository
 class PinShortcutActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handlePinIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handlePinIntent(intent)
+    }
+
+    private fun handlePinIntent(pinIntent: Intent?) {
         val launcherApps = getSystemService(LAUNCHER_APPS_SERVICE) as LauncherApps
-        val request = launcherApps.getPinItemRequest(intent)
+        val request = pinIntent?.let { launcherApps.getPinItemRequest(it) }
         if (request == null ||
             !request.isValid ||
             request.requestType != LauncherApps.PinItemRequest.REQUEST_TYPE_SHORTCUT

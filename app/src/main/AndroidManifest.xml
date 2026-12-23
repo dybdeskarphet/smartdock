@@ -66,6 +66,9 @@
             android:name=".activities.PinShortcutActivity"
             android:excludeFromRecents="true"
             android:exported="true"
+            android:launchMode="singleInstance"
+            android:noHistory="true"
+            android:taskAffinity="cu.axel.smartdock.pin_shortcut"
             android:theme="@style/AppTheme.Translucent">
             <intent-filter>
                 <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT" />
