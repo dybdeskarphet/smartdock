@@ -128,6 +128,7 @@ import cu.axel.smartdock.wrappers.BluetoothManagerWrapper
 import cu.axel.smartdock.wrappers.WifiManagerWrapper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import rikka.shizuku.Shizuku
@@ -244,6 +245,15 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
     private lateinit var connectivityManager: ConnectivityManager
     private var notificationLayout: NotificationLayout? = null
     private lateinit var statusArea: LinearLayout
+    private var viewsInitialized = false
+    private var notificationServiceBound = false
+    private var wifiNetworkCallbackRegistered = false
+    private val registeredReceivers = mutableListOf<BroadcastReceiver>()
+    private val serviceJob = SupervisorJob()
+    private val serviceScope = CoroutineScope(serviceJob + Dispatchers.Main.immediate)
+    private val binderReceivedListener = Shizuku.OnBinderReceivedListener { initWrappers() }
+    private val binderDeadListener = Shizuku.OnBinderDeadListener { destroyWrappers() }
+
     override fun onCreate() {
         super.onCreate()
         db = DBHelper(this)
@@ -262,12 +272,8 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         }
         //Shizuku stuff
         initWrappers()
-        Shizuku.addBinderReceivedListener {
-            initWrappers()
-        }
-        Shizuku.addBinderDeadListener {
-            destroyWrappers()
-        }
+        Shizuku.addBinderReceivedListener(binderReceivedListener)
+        Shizuku.addBinderDeadListener(binderDeadListener)
     }
 
     private fun destroyWrappers() {
@@ -277,14 +283,30 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
     }
 
     private fun initWrappers() {
-        if (DeviceUtils.hasShizukuPermission()) {
-            try {
-                activityManagerWrapper = ActivityManagerWrapper()
-                wifiManagerWrapper = WifiManagerWrapper()
-                bluetoothManagerWrapper = BluetoothManagerWrapper()
-            } catch (e: Exception) {
-                Log.e(packageName, e.toString())
-            }
+        if (!DeviceUtils.hasShizukuPermission()) return
+        activityManagerWrapper = runCatching { ActivityManagerWrapper() }
+            .onFailure { Log.e(packageName, "ActivityManagerWrapper init failed", it) }
+            .getOrNull()
+        wifiManagerWrapper = runCatching { WifiManagerWrapper() }
+            .onFailure { Log.e(packageName, "WifiManagerWrapper init failed", it) }
+            .getOrNull()
+        bluetoothManagerWrapper = runCatching { BluetoothManagerWrapper() }
+            .onFailure { Log.e(packageName, "BluetoothManagerWrapper init failed", it) }
+            .getOrNull()
+    }
+
+    private fun registerManagedReceiver(receiver: BroadcastReceiver, filter: IntentFilter) {
+        ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        registeredReceivers.add(receiver)
+    }
+
+    private fun safeRemoveView(target: View?, immediate: Boolean = false) {
+        if (target == null || !::windowManager.isInitialized) return
+        try {
+            if (immediate) windowManager.removeViewImmediate(target)
+            else windowManager.removeView(target)
+        } catch (_: IllegalArgumentException) {
+        } catch (_: IllegalStateException) {
         }
     }
 
@@ -298,17 +320,16 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         createViews()
 
         //Listen for launcher messages
-        ContextCompat.registerReceiver(this, object : BroadcastReceiver() {
+        registerManagedReceiver(object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 when (intent.getStringExtra("action")) {
                     LAUNCHER_RESUMED -> pinDock()
-                    ACTION_LAUNCH_APP -> launchApp(
-                        intent.getStringExtra("mode"),
-                        intent.getStringExtra("app")!!
-                    )
+                    ACTION_LAUNCH_APP -> intent.getStringExtra("app")?.let { appPkg ->
+                        launchApp(intent.getStringExtra("mode"), appPkg)
+                    }
                 }
             }
-        }, IntentFilter(LAUNCHER_ACTION), ContextCompat.RECEIVER_NOT_EXPORTED)
+        }, IntentFilter(LAUNCHER_ACTION))
 
         //Tell the launcher the service has connected
         sendBroadcast(
@@ -318,8 +339,8 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         )
 
         //Register receivers
-        ContextCompat.registerReceiver(
-            this, object : BroadcastReceiver() {
+        registerManagedReceiver(
+            object : BroadcastReceiver() {
                 override fun onReceive(p1: Context, intent: Intent) {
                     when (intent.getStringExtra("action")) {
                         NOTIFICATION_SERVICE_CONNECTED -> {
@@ -327,32 +348,26 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                         }
                     }
                 }
-            }, IntentFilter(NOTIFICATION_SERVICE_ACTION),
-            ContextCompat.RECEIVER_NOT_EXPORTED
+            }, IntentFilter(NOTIFICATION_SERVICE_ACTION)
         )
 
         soundEventsReceiver = SoundEventsReceiver()
         val soundEventsFilter = IntentFilter()
         soundEventsFilter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
         soundEventsFilter.addAction(Intent.ACTION_POWER_CONNECTED)
-        ContextCompat.registerReceiver(
-            this,
-            soundEventsReceiver,
-            soundEventsFilter,
-            ContextCompat.RECEIVER_NOT_EXPORTED
-        )
-        ContextCompat.registerReceiver(
-            this, object : BroadcastReceiver() {
+        registerManagedReceiver(soundEventsReceiver, soundEventsFilter)
+
+        registerManagedReceiver(
+            object : BroadcastReceiver() {
                 override fun onReceive(p1: Context, intent: Intent) {
                     applyTheme()
                 }
-            }, IntentFilter(Intent.ACTION_WALLPAPER_CHANGED),
-            ContextCompat.RECEIVER_NOT_EXPORTED
+            }, IntentFilter(Intent.ACTION_WALLPAPER_CHANGED)
         )
 
         val filter = IntentFilter(Intent.ACTION_PACKAGE_FULLY_REMOVED)
         filter.addDataScheme("package")
-        ContextCompat.registerReceiver(this, object : BroadcastReceiver() {
+        registerManagedReceiver(object : BroadcastReceiver() {
             override fun onReceive(
                 context: Context?,
                 intent: Intent?
@@ -360,7 +375,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                 loadPinnedApps()
                 updateRunningTasks()
             }
-        }, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        }, filter)
 
         displayListener = object : DisplayManager.DisplayListener {
             override fun onDisplayAdded(displayId: Int) {
@@ -388,31 +403,28 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             sharedPreferences.getBoolean("show_battery_level$orientationValue", false)
         )
         updateBatteryBtn()
-        ContextCompat.registerReceiver(
-            this, batteryReceiver,
-            IntentFilter(Intent.ACTION_BATTERY_CHANGED),
-            ContextCompat.RECEIVER_NOT_EXPORTED
-        )
+        registerManagedReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
 
-        ContextCompat.registerReceiver(this, object : BroadcastReceiver() {
+        registerManagedReceiver(object : BroadcastReceiver() {
             override fun onReceive(p0: Context?, p1: Intent?) {
                 updateWiFiStatus()
             }
 
-        }, IntentFilter(WifiManager.WIFI_STATE_CHANGED_ACTION), ContextCompat.RECEIVER_NOT_EXPORTED)
+        }, IntentFilter(WifiManager.WIFI_STATE_CHANGED_ACTION))
 
-        ContextCompat.registerReceiver(this, object : BroadcastReceiver() {
+        registerManagedReceiver(object : BroadcastReceiver() {
             override fun onReceive(p0: Context?, p1: Intent?) {
                 updateBluetoothStatus()
             }
 
-        }, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
+        }, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
 
         connectivityManager.registerNetworkCallback(
             NetworkRequest.Builder().addTransportType(
                 NetworkCapabilities.TRANSPORT_WIFI
             ).build(), wifiNetworkCallback
         )
+        wifiNetworkCallbackRegistered = true
 
 
         bindNotificationService()
@@ -497,7 +509,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             layoutParams.x = location[0]
             view.setOnTouchListener { _, event ->
                 if (event.action == MotionEvent.ACTION_OUTSIDE) {
-                    windowManager.removeView(view)
+                    safeRemoveView(view)
                 }
                 false
             }
@@ -507,7 +519,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                 activityManager.moveTaskToFront(
                     (adapterView.getItemAtPosition(position) as AppTask).id, 0
                 )
-                windowManager.removeView(view)
+                safeRemoveView(view)
             }
             windowManager.addView(view, layoutParams)
         } else launchApp(getDefaultLaunchMode(app.packageName), app.packageName)
@@ -576,12 +588,12 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         ColorUtils.applyColor(iconIv, ColorUtils.getDrawableDominantColor(notificationIcon))
         toast.alpha = 0f
         toast.animate().alpha(1f).setDuration(250).interpolator = AccelerateDecelerateInterpolator()
-        Handler(Looper.getMainLooper()).postDelayed({
+        dockHandler.postDelayed({
             toast.animate().alpha(0f).setDuration(400)
                 .setInterpolator(AccelerateDecelerateInterpolator())
                 .setListener(object : AnimatorListenerAdapter() {
                     override fun onAnimationEnd(animation: Animator) {
-                        windowManager.removeView(toast)
+                        safeRemoveView(toast)
                     }
                 })
         }, 5000)
@@ -1075,7 +1087,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         if (adapter is AppAdapter) {
             adapter.filter("")
         }
-        windowManager.removeView(appMenu)
+        safeRemoveView(appMenu)
         appMenuVisible = false
     }
 
@@ -1084,26 +1096,24 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
     }
 
     private fun updateAppMenu(recreateAdapter: Boolean = false) {
-        CoroutineScope(Dispatchers.Default).launch {
+        serviceScope.launch {
             val hiddenApps = sharedPreferences.getStringSet(
                 "hidden_apps_grid",
                 setOf()
             )!!
             val apps = fetchInstalledApps().filterNot { hiddenApps.contains(it.packageName) }
+            if (!viewsInitialized) return@launch
 
-            withContext(Dispatchers.Main) {
-                val menuFullscreen = sharedPreferences.getBoolean("app_menu_fullscreen", false)
-                val phoneLayout = sharedPreferences.getInt("dock_layout", -1) == 0
-                //TODO: Implement efficient adapter
-                val existingAdapter = appsGv.adapter
-                if (existingAdapter is AppAdapter && !recreateAdapter) {
-                    existingAdapter.updateApps(apps)
-                } else {
-                    appsGv.adapter = AppAdapter(
-                        context, apps, this@DockService,
-                        menuFullscreen && !phoneLayout, iconPackUtils
-                    )
-                }
+            val menuFullscreen = sharedPreferences.getBoolean("app_menu_fullscreen", false)
+            val phoneLayout = sharedPreferences.getInt("dock_layout", -1) == 0
+            val existingAdapter = appsGv.adapter
+            if (existingAdapter is AppAdapter && !recreateAdapter) {
+                existingAdapter.updateApps(apps)
+            } else {
+                appsGv.adapter = AppAdapter(
+                    context, apps, this@DockService,
+                    menuFullscreen && !phoneLayout, iconPackUtils
+                )
             }
         }
     }
@@ -1123,7 +1133,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         layoutParams.x = location[0]
         view.setOnTouchListener { _, event ->
             if (event.action == MotionEvent.ACTION_OUTSIDE)
-                windowManager.removeView(view)
+                safeRemoveView(view)
 
             false
         }
@@ -1144,7 +1154,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                         loadPinnedApps()
                         if (isPinned)
                             updateRunningTasks()
-                        windowManager.removeView(view)
+                        safeRemoveView(view)
                     }
 
                     ACTION_MOVE_LEFT -> {
@@ -1194,7 +1204,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                         if (app.tasks.isNotEmpty()) {
                             activityManagerWrapper?.removeTask(app.tasks[0].id)
                         }
-                        windowManager.removeView(view)
+                        safeRemoveView(view)
                     }
 
                     ACTION_BACK -> {
@@ -1211,7 +1221,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                                 dockHeight,
                                 activityManagerWrapper
                             )
-                            windowManager.removeView(view)
+                            safeRemoveView(view)
                         }
                     }
                 }
@@ -1234,7 +1244,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         layoutParams.y = location[1] + Utils.dpToPx(context, anchor.measuredHeight / 2)
         view.setOnTouchListener { _, event ->
             if (event.action == MotionEvent.ACTION_OUTSIDE)
-                windowManager.removeView(view)
+                safeRemoveView(view)
 
             false
         }
@@ -1294,7 +1304,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                         null, null, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
                             .setData("package:${app.packageName}".toUri())
                     )
-                    windowManager.removeView(view)
+                    safeRemoveView(view)
                 } else if (action.text == getString(R.string.hide)) {
                     val savedApps = sharedPreferences.getStringSet(
                         "hidden_apps_grid",
@@ -1316,12 +1326,12 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                         AppUtils.unpinApp(this, app.packageName, AppUtils.DESKTOP_LIST)
                     updateAppMenu()
                     loadFavoriteApps()
-                    windowManager.removeView(view)
+                    safeRemoveView(view)
                 } else if (action.text == getString(R.string.uninstall)) {
                     AppUtils.uninstallApp(this, app.packageName)
                     if (appMenuVisible)
                         hideAppMenu()
-                    windowManager.removeView(view)
+                    safeRemoveView(view)
                 } else if (action.text == getString(R.string.freeze)) {
                     val status = DeviceUtils.runAsRoot("pm disable ${app.packageName}")
                     if (status != "error") Toast.makeText(
@@ -1333,15 +1343,15 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                         R.string.something_wrong,
                         Toast.LENGTH_SHORT
                     ).show()
-                    windowManager.removeView(view)
+                    safeRemoveView(view)
                     if (appMenuVisible) hideAppMenu()
                 } else if (action.text == getString(R.string.favorites)) {
                     AppUtils.pinApp(context, app, AppUtils.PINNED_LIST)
-                    windowManager.removeView(view)
+                    safeRemoveView(view)
                     loadFavoriteApps()
                 } else if (action.text == getString(R.string.remove)) {
                     AppUtils.unpinApp(context, app.packageName, AppUtils.PINNED_LIST)
-                    windowManager.removeView(view)
+                    safeRemoveView(view)
                     loadFavoriteApps()
                 } else if (action.text == getString(R.string.desktop)) {
                     AppUtils.pinApp(context, app, AppUtils.DESKTOP_LIST)
@@ -1350,32 +1360,32 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                             .setPackage(packageName)
                             .putExtra("action", DESKTOP_APP_PINNED)
                     )
-                    windowManager.removeView(view)
+                    safeRemoveView(view)
                 } else if (action.text == getString(R.string.dock)) {
                     AppUtils.pinApp(context, app, AppUtils.DOCK_PINNED_LIST)
                     loadPinnedApps()
                     updateRunningTasks()
-                    windowManager.removeView(view)
+                    safeRemoveView(view)
                 } else if (action.text == getString(R.string.standard)) {
-                    windowManager.removeView(view)
+                    safeRemoveView(view)
                     launchApp("standard", app.packageName, null, app, newInstance = true)
                 } else if (action.text == getString(R.string.maximized)) {
-                    windowManager.removeView(view)
+                    safeRemoveView(view)
                     launchApp("maximized", app.packageName, null, app, newInstance = true)
                 } else if (action.text == getString(R.string.portrait)) {
-                    windowManager.removeView(view)
+                    safeRemoveView(view)
                     launchApp("portrait", app.packageName, null, app, newInstance = true)
                 } else if (action.text == getString(R.string.fullscreen)) {
-                    windowManager.removeView(view)
+                    safeRemoveView(view)
                     launchApp("fullscreen", app.packageName, null, app, newInstance = true)
                 }
             } else if (adapterView.getItemAtPosition(position) is ShortcutInfo) {
                 val shortcut = adapterView.getItemAtPosition(position) as ShortcutInfo
-                windowManager.removeView(view)
+                safeRemoveView(view)
                 DeepShortcutManager.startShortcut(shortcut, context)
             } else if (adapterView.getItemAtPosition(position) is Display) {
                 val display = adapterView.getItemAtPosition(position) as Display
-                windowManager.removeView(view)
+                safeRemoveView(view)
                 launchApp(
                     null,
                     app.packageName,
@@ -1390,7 +1400,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
     }
 
     override fun onSharedPreferenceChanged(p1: SharedPreferences, preference: String?) {
-        if (preference == null)
+        if (preference == null || !viewsInitialized)
             return
         if (preference.startsWith("theme"))
             applyTheme()
@@ -1556,10 +1566,13 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         orientation = newConfig.orientation
         orientationValue =
             if (orientation == Configuration.ORIENTATION_PORTRAIT) "" else "_landscape"
+        if (!viewsInitialized)
+            return
         updateRunningTasks()
         updateNavigationBar()
         updateQuickSettings()
-        updateBatteryBtn()
+        if (::batteryReceiver.isInitialized)
+            updateBatteryBtn()
         if (appMenuVisible)
             hideAppMenu()
     }
@@ -1669,7 +1682,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
     }
 
     private fun hideQuickSettingsPanel() {
-        windowManager.removeView(quickSettingsPanel)
+        safeRemoveView(quickSettingsPanel)
         quickSettingsPanelVisible = false
         quickSettingsPanel = null
         notificationsLv = null
@@ -1957,7 +1970,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
     }
 
     private fun hidePowerMenu() {
-        windowManager.removeView(powerMenu)
+        safeRemoveView(powerMenu)
         powerMenuVisible = false
         powerMenu = null
     }
@@ -2077,17 +2090,39 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
     }
 
     override fun onDestroy() {
-        //TODO: Unregister all receivers
-        sharedPreferences.unregisterOnSharedPreferenceChangeListener(this)
-        if (::batteryReceiver.isInitialized)
-            unregisterReceiver(batteryReceiver)
-        if (::soundEventsReceiver.isInitialized)
-            unregisterReceiver(soundEventsReceiver)
+        serviceJob.cancel()
+        if (::dockHandler.isInitialized)
+            dockHandler.removeCallbacksAndMessages(null)
+        Shizuku.removeBinderReceivedListener(binderReceivedListener)
+        Shizuku.removeBinderDeadListener(binderDeadListener)
+        if (::sharedPreferences.isInitialized)
+            sharedPreferences.unregisterOnSharedPreferenceChangeListener(this)
+        registeredReceivers.forEach { receiver ->
+            try {
+                unregisterReceiver(receiver)
+            } catch (_: IllegalArgumentException) {
+            }
+        }
+        registeredReceivers.clear()
         if (::displayListener.isInitialized && ::displayManager.isInitialized)
             displayManager.unregisterDisplayListener(displayListener)
-        connectivityManager.unregisterNetworkCallback(wifiNetworkCallback)
+        if (wifiNetworkCallbackRegistered && ::connectivityManager.isInitialized) {
+            try {
+                connectivityManager.unregisterNetworkCallback(wifiNetworkCallback)
+            } catch (_: IllegalArgumentException) {
+            }
+            wifiNetworkCallbackRegistered = false
+        }
         removeAllViews()
-        unbindService(notificationServiceConnection)
+        if (notificationServiceBound) {
+            try {
+                unbindService(notificationServiceConnection)
+            } catch (_: IllegalArgumentException) {
+            }
+            notificationServiceBound = false
+        }
+        notificationBridge = null
+        destroyWrappers()
         super.onDestroy()
     }
 
@@ -2125,6 +2160,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             notificationLayout!!.notificationLayoutParams
         )
         applyTheme()
+        viewsInitialized = true
     }
 
     private fun createDock() {
@@ -2352,7 +2388,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                     } catch (e: UnsupportedEncodingException) {
                         throw RuntimeException(e)
                     }
-                    true
+                    return@setOnKeyListener true
                 } else if (code == KeyEvent.KEYCODE_DPAD_DOWN)
                     appsGv.requestFocus()
             }
@@ -2447,22 +2483,30 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
     }
 
     private fun removeAllViews() {
-        try {
-            dock?.let { windowManager.removeViewImmediate(it) }
-            dockHandle?.let { windowManager.removeViewImmediate(it) }
-            appMenu?.let { windowManager.removeViewImmediate(it) }
-            topRightCorner?.let { windowManager.removeViewImmediate(it) }
-            bottomRightCorner?.let { windowManager.removeViewImmediate(it) }
-            notificationLayout?.let { windowManager.removeViewImmediate(it.notificationLayout) }
-        } catch (_: Exception) {
-        }
+        viewsInitialized = false
+        safeRemoveView(dock, immediate = true)
+        safeRemoveView(dockHandle, immediate = true)
+        safeRemoveView(appMenu, immediate = true)
+        safeRemoveView(quickSettingsPanel, immediate = true)
+        safeRemoveView(powerMenu, immediate = true)
+        safeRemoveView(topRightCorner, immediate = true)
+        safeRemoveView(bottomRightCorner, immediate = true)
+        safeRemoveView(notificationLayout?.notificationLayout, immediate = true)
 
         dock = null
         dockHandle = null
         appMenu = null
+        quickSettingsPanel = null
+        powerMenu = null
+        notificationsLv = null
+        wifiButton = null
+        bluetoothButton = null
         topRightCorner = null
         bottomRightCorner = null
         notificationLayout = null
+        appMenuVisible = false
+        quickSettingsPanelVisible = false
+        powerMenuVisible = false
     }
 
     inner class HotCornersHoverListener(val key: String) : View.OnHoverListener {
@@ -2485,7 +2529,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
     private fun bindNotificationService() {
         if (notificationBridge != null)
             return
-        bindService(
+        notificationServiceBound = bindService(
             Intent(
                 this,
                 NotificationService::class.java
@@ -2502,22 +2546,31 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             notificationBridge = INotificationServiceBridge.Stub.asInterface(p1)
             notificationBridge?.registerCallback(object : INotificationCallback.Stub() {
                 override fun onNotificationPosted(sbn: StatusBarNotification?) {
-                    if (quickSettingsPanelVisible)
-                        updateNotificationArea()
-                    updateNotificationCount()
-                    notificationLayout?.let {
-                        it.updateNotificationLayout(sbn!!)
-                        windowManager.updateViewLayout(
-                            it.notificationLayout,
-                            it.notificationLayoutParams
-                        )
+                    if (sbn == null) return
+                    dockHandler.post {
+                        if (!viewsInitialized) return@post
+                        if (quickSettingsPanelVisible)
+                            updateNotificationArea()
+                        updateNotificationCount()
+                        notificationLayout?.let {
+                            it.updateNotificationLayout(sbn)
+                            if (it.notificationLayout.isAttachedToWindow) {
+                                windowManager.updateViewLayout(
+                                    it.notificationLayout,
+                                    it.notificationLayoutParams
+                                )
+                            }
+                        }
                     }
                 }
 
                 override fun onNotificationRemoved(sbn: StatusBarNotification?) {
-                    if (quickSettingsPanelVisible)
-                        updateNotificationArea()
-                    updateNotificationCount()
+                    dockHandler.post {
+                        if (!viewsInitialized) return@post
+                        if (quickSettingsPanelVisible)
+                            updateNotificationArea()
+                        updateNotificationCount()
+                    }
                 }
 
             })
@@ -2601,15 +2654,15 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
 
     private val wifiNetworkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
-            CoroutineScope(Dispatchers.Main).launch {
-                if (quickSettingsPanelVisible)
+            serviceScope.launch {
+                if (viewsInitialized && quickSettingsPanelVisible)
                     updateWiFiStatus()
             }
         }
 
         override fun onLost(network: Network) {
-            CoroutineScope(Dispatchers.Main).launch {
-                if (quickSettingsPanelVisible)
+            serviceScope.launch {
+                if (viewsInitialized && quickSettingsPanelVisible)
                     updateWiFiStatus()
             }
         }
