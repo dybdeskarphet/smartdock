@@ -2,6 +2,7 @@ package cu.axel.smartdock.utils
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import androidx.test.core.app.ApplicationProvider
 import cu.axel.smartdock.activities.LauncherActivity
@@ -13,6 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import java.io.File
 
@@ -80,5 +82,31 @@ class PinnedShortcutsRepositoryTest {
 
         assertNotEquals(homeInfo.taskAffinity, pinInfo.taskAffinity)
         assertEquals(ActivityInfo.LAUNCH_SINGLE_INSTANCE, pinInfo.launchMode)
+    }
+
+    @Test
+    fun safeAcceptPin_guardsInvalidAndThrowingRequests() {
+        assertTrue(PinShortcutActivity.safeAcceptPin(isValid = { true }, accept = { true }))
+        assertFalse(PinShortcutActivity.safeAcceptPin(isValid = { false }, accept = { true }))
+        assertFalse(
+            PinShortcutActivity.safeAcceptPin(
+                isValid = { true },
+                accept = { throw IllegalStateException("caller gone") }
+            )
+        )
+        assertFalse(
+            PinShortcutActivity.safeAcceptPin(
+                isValid = { throw SecurityException("revoked") },
+                accept = { true }
+            )
+        )
+    }
+
+    @Test
+    fun pinShortcutActivity_handlesNewIntentWithNoRequestSafely() {
+        val controller = Robolectric.buildActivity(PinShortcutActivity::class.java, Intent()).setup()
+        assertTrue(controller.get().isFinishing)
+        controller.newIntent(Intent())
+        controller.destroy()
     }
 }
