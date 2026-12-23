@@ -403,6 +403,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
     private val serviceJob = SupervisorJob()
     private val serviceScope = CoroutineScope(serviceJob + Dispatchers.Main.immediate)
     private var runningTasksJob: Job? = null
+    private var hideDockRunnable: Runnable? = null
     private var iconPackJob: Job? = null
     private var avatarLoadJob: Job? = null
     private var cachedInstalledApps: List<App>? = null
@@ -459,14 +460,14 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                     } else {
                         launchApp(null, task.packageName)
                     }
-                    dockHandler.postDelayed({ updateRunningTasks() }, 250)
+                    dockHandler.postDelayed({ updateRunningTasks(force = true) }, 250)
                 }
 
                 override fun closeTask(task: AppTask): Boolean {
                     if (!viewsInitialized || task.id == -1) return false
                     val wrapper = activityManagerWrapper ?: return false
                     wrapper.removeTask(task.id)
-                    dockHandler.postDelayed({ updateRunningTasks() }, 250)
+                    dockHandler.postDelayed({ updateRunningTasks(force = true) }, 250)
                     return true
                 }
 
@@ -979,7 +980,8 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             windowManager.updateViewLayout(dock, dockLayoutParams)
         }
 
-        dockHandler.removeCallbacksAndMessages(null)
+        hideDockRunnable?.let { dockHandler.removeCallbacks(it) }
+        hideDockRunnable = null
         updateRunningTasks()
         dockLayout.clearAnimation()
         dockLayout.visibility = View.VISIBLE
@@ -1021,8 +1023,9 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
     }
 
     private fun hideDock(delay: Int) {
-        dockHandler.removeCallbacksAndMessages(null)
-        dockHandler.postDelayed({
+        hideDockRunnable?.let { dockHandler.removeCallbacks(it) }
+        val runnable = Runnable {
+            hideDockRunnable = null
             if (!isPinned) {
                 if (DeviceUtils.areAnimationsEnabled(context)) {
                     val animation = AnimationUtils.loadAnimation(context, R.anim.slide_down)
@@ -1040,7 +1043,9 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                     finishHideDock()
                 }
             }
-        }, delay.toLong())
+        }
+        hideDockRunnable = runnable
+        dockHandler.postDelayed(runnable, delay.toLong())
     }
 
     private fun getDefaultLaunchMode(app: String?): String {
@@ -1853,9 +1858,9 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         pinnedApps = AppUtils.getPinnedApps(context, AppUtils.DOCK_PINNED_LIST)
     }
 
-    private fun updateRunningTasks(recreateAdapter: Boolean = false) {
+    private fun updateRunningTasks(recreateAdapter: Boolean = false, force: Boolean = false) {
         val now = System.currentTimeMillis()
-        if (now - lastUpdate < 500 && !recreateAdapter)
+        if (now - lastUpdate < 500 && !recreateAdapter && !force)
             return
         lastUpdate = now
 
