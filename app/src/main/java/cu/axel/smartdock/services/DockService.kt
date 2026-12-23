@@ -215,7 +215,13 @@ internal data class DockSizeMetrics(
     val navButtonMarginDp: Int,
     val navButtonPaddingDp: Int,
     val pinButtonSizeDp: Int,
+    val pinButtonMarginDp: Int,
     val pinButtonPaddingDp: Int,
+    val statusAreaMarginDp: Int,
+    val statusAreaPaddingDp: Int,
+    val trayIconSizeDp: Int,
+    val wifiIconSizeDp: Int,
+    val trayIconMarginDp: Int,
     val taskItemWidthDp: Int
 )
 
@@ -228,7 +234,13 @@ internal fun computeDockSizeMetrics(dockHeightDp: Int): DockSizeMetrics {
             navButtonMarginDp = 6,
             navButtonPaddingDp = 10,
             pinButtonSizeDp = 35,
+            pinButtonMarginDp = 5,
             pinButtonPaddingDp = 8,
+            statusAreaMarginDp = 5,
+            statusAreaPaddingDp = 4,
+            trayIconSizeDp = 22,
+            wifiIconSizeDp = 20,
+            trayIconMarginDp = 3,
             taskItemWidthDp = 52
         )
     }
@@ -239,7 +251,14 @@ internal fun computeDockSizeMetrics(dockHeightDp: Int): DockSizeMetrics {
     val navMargin = if (clamped <= 42) 3 else 5
     val navPadding = (navSize / 4).coerceIn(5, 9)
     val pinSize = (clamped - 12).coerceIn(24, 34)
+    val pinMargin = if (clamped <= 42) 2 else 4
     val pinPadding = (pinSize / 4).coerceIn(5, 8)
+    val statusAreaMargin = if (clamped <= 42) 2 else 3
+    val statusAreaPadding = if (clamped <= 42) 2 else 3
+    val trayIconMargin = 2
+    val trayIconSize = (clamped - (statusAreaMargin + statusAreaPadding + trayIconMargin) * 2 - 4)
+        .coerceIn(16, 22)
+    val wifiIconSize = (trayIconSize - 2).coerceIn(14, 20)
     val itemWidth = (iconSize + 12).coerceAtLeast(36)
     return DockSizeMetrics(
         iconSizeDp = iconSize,
@@ -248,7 +267,13 @@ internal fun computeDockSizeMetrics(dockHeightDp: Int): DockSizeMetrics {
         navButtonMarginDp = navMargin,
         navButtonPaddingDp = navPadding,
         pinButtonSizeDp = pinSize,
+        pinButtonMarginDp = pinMargin,
         pinButtonPaddingDp = pinPadding,
+        statusAreaMarginDp = statusAreaMargin,
+        statusAreaPaddingDp = statusAreaPadding,
+        trayIconSizeDp = trayIconSize,
+        wifiIconSizeDp = wifiIconSize,
+        trayIconMarginDp = trayIconMargin,
         taskItemWidthDp = itemWidth
     )
 }
@@ -1753,19 +1778,56 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         applyNavSize(assistBtn, assistPadPx)
 
         val pinPx = Utils.dpToPx(context, metrics.pinButtonSizeDp)
+        val pinMarginPx = Utils.dpToPx(context, metrics.pinButtonMarginDp)
         val pinPadPx = Utils.dpToPx(context, metrics.pinButtonPaddingDp)
         val pinLp = pinBtn.layoutParams
         pinLp.width = pinPx
         pinLp.height = pinPx
+        if (pinLp is ViewGroup.MarginLayoutParams) {
+            pinLp.setMargins(pinMarginPx, pinMarginPx, pinMarginPx, pinMarginPx)
+        }
         pinBtn.layoutParams = pinLp
         pinBtn.setPadding(pinPadPx)
+
+        val statusMarginPx = Utils.dpToPx(context, metrics.statusAreaMarginDp)
+        val statusPadPx = Utils.dpToPx(context, metrics.statusAreaPaddingDp)
+        val statusLp = statusArea.layoutParams
+        if (statusLp is ViewGroup.MarginLayoutParams) {
+            statusLp.setMargins(statusMarginPx, statusMarginPx, statusMarginPx, statusMarginPx)
+            statusArea.layoutParams = statusLp
+        }
+        statusArea.setPadding(statusPadPx)
+
+        val trayIconPx = Utils.dpToPx(context, metrics.trayIconSizeDp)
+        val wifiIconPx = Utils.dpToPx(context, metrics.wifiIconSizeDp)
+        val trayMarginPx = Utils.dpToPx(context, metrics.trayIconMarginDp)
+        fun applyTrayIconSize(view: View, widthPx: Int, heightPx: Int) {
+            val lp = view.layoutParams
+            if (widthPx > 0) lp.width = widthPx
+            lp.height = heightPx
+            if (lp is ViewGroup.MarginLayoutParams) {
+                lp.setMargins(trayMarginPx, trayMarginPx, trayMarginPx, trayMarginPx)
+            }
+            view.layoutParams = lp
+        }
+        applyTrayIconSize(notificationBtn, trayIconPx, trayIconPx)
+        applyTrayIconSize(volumeBtn, trayIconPx, trayIconPx)
+        applyTrayIconSize(bluetoothBtn, trayIconPx, trayIconPx)
+        applyTrayIconSize(wifiBtn, wifiIconPx, wifiIconPx)
+        applyTrayIconSize(batteryBtn, -1, trayIconPx)
     }
 
     private fun updateDockHeight() {
-        dockHeightDp = (sharedPreferences.getString("dock_height", "56")!!.toIntOrNull() ?: 56)
+        dockHeightDp = (sharedPreferences.getString("dock_height", "56")?.toIntOrNull() ?: 56)
             .coerceIn(36, 70)
         dockHeight = Utils.dpToPx(context, dockHeightDp)
         applyCompactDockSizing()
+        notificationLayout?.let { nl ->
+            nl.updateDockHeight(dockHeight)
+            if (nl.notificationLayout.isAttachedToWindow) {
+                windowManager.updateViewLayout(nl.notificationLayout, nl.notificationLayoutParams)
+            }
+        }
         if (isPinned) {
             dockLayoutParams.height = dockHeight
             windowManager.updateViewLayout(dock, dockLayoutParams)

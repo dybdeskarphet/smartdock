@@ -179,9 +179,16 @@ class NotificationLayout(
         }
     }
 
+    fun updateDockHeight(newDockHeightPx: Int) {
+        dockHeight = newDockHeightPx
+        val margins = Utils.dpToPx(context, 2)
+        notificationLayoutParams.y = margins + dockHeight
+    }
+
     private fun createNotificationLayout() {
-        dockHeight =
-            Utils.dpToPx(context, sharedPreferences.getString("dock_height", "56")!!.toInt())
+        val dockHeightDp = (sharedPreferences.getString("dock_height", "56")?.toIntOrNull() ?: 56)
+            .coerceIn(36, 70)
+        dockHeight = Utils.dpToPx(context, dockHeightDp)
         notificationLayoutParams = Utils.makeWindowParams(
             Utils.dpToPx(context, 300), LinearLayout.LayoutParams.WRAP_CONTENT, context,
             sharedPreferences.getBoolean("prefer_last_display", false)
@@ -223,6 +230,9 @@ class NotificationLayout(
 
     private fun hideNotification() {
         handler.removeCallbacksAndMessages(null)
+        val displaySeconds =
+            (sharedPreferences.getString("notification_display_time", "5")?.toIntOrNull() ?: 5)
+                .coerceAtLeast(1)
         handler.postDelayed({
             if (DeviceUtils.areAnimationsEnabled(context)) {
                 notificationLayout.animate().alpha(0f).setDuration(300)
@@ -237,7 +247,7 @@ class NotificationLayout(
                 notificationLayout.alpha = 0f
                 notificationLayout.visibility = View.GONE
             }
-        }, sharedPreferences.getString("notification_display_time", "5")!!.toInt() * 1000L)
+        }, displaySeconds * 1000L)
     }
 
     private fun isBlackListed(packageName: String): Boolean {

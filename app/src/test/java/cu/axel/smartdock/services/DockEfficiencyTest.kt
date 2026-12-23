@@ -50,10 +50,17 @@ class DockEfficiencyTest {
         // icon + top margin + 3dp indicator + 3dp indicator margin must fit in 36dp
         assertTrue(compact36.iconSizeDp + compact36.iconTopMarginDp + 6 <= 36)
         assertTrue(compact36.navButtonSizeDp + compact36.navButtonMarginDp * 2 <= 36)
+        // status_area total height = (margin + padding + trayIconMargin) * 2 + trayIconSize
+        val trayHeight36 = (compact36.statusAreaMarginDp + compact36.statusAreaPaddingDp +
+            compact36.trayIconMarginDp) * 2 + compact36.trayIconSizeDp
+        assertTrue("36dp tray height $trayHeight36 exceeds 36dp", trayHeight36 <= 36)
 
         val compact44 = computeDockSizeMetrics(44)
         assertTrue(compact44.iconSizeDp in 25..38)
         assertTrue(compact44.iconSizeDp + compact44.iconTopMarginDp + 6 <= 44)
+        val trayHeight44 = (compact44.statusAreaMarginDp + compact44.statusAreaPaddingDp +
+            compact44.trayIconMarginDp) * 2 + compact44.trayIconSizeDp
+        assertTrue("44dp tray height $trayHeight44 exceeds 44dp", trayHeight44 <= 44)
     }
 
     @Test
