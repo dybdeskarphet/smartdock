@@ -16,9 +16,9 @@ Living roadmap for making this fork fast, low-overhead, and genuinely budget-lap
 - [x] Unit/Robolectric tests for event-type filtering and zero-animation dock/notification visibility.
 
 ## Phase 2 — Metadata Cache & Off-Main-Thread Task Polling
-- [ ] Create `AppMetadataCache` (bounded `LruCache` for activity/app icons & labels, invalidated on package changes and icon pack updates).
-- [ ] Move `DockService.updateRunningTasks()` task/PM fetching onto a conflated `Dispatchers.Default` coroutine job so rapid `TYPE_WINDOWS_CHANGED` bursts never block the main thread.
-- [ ] Unit/coroutine tests for cache hit/invalidation and latest-wins conflation.
+- [x] Create `AppMetadataCache` (bounded `LruCache` for activity/app icons & labels, invalidated on package changes and icon pack updates).
+- [x] Move `DockService.updateRunningTasks()` task/PM fetching onto a conflated `Dispatchers.Default` coroutine job so rapid `TYPE_WINDOWS_CHANGED` bursts never block the main thread.
+- [x] Unit/coroutine tests for cache hit/invalidation and latest-wins conflation.
 
 ## Phase 3 — Instant App Menu & Async Icon Pack
 - [ ] Cache installed apps list, favorite apps list, and circular user avatar bitmap in memory; listen for `ACTION_PACKAGE_ADDED`/`CHANGED`/`REPLACED`/`REMOVED` to invalidate.

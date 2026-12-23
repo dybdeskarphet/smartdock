@@ -154,10 +154,9 @@ object AppUtils {
                 appTasks.add(
                     AppTask(
                         taskInfo.id,
-                        packageManager.getActivityInfo(topActivity, 0)
-                            .loadLabel(packageManager).toString(),
+                        AppMetadataCache.getActivityLabel(packageManager, topActivity),
                         topActivity.packageName,
-                        packageManager.getActivityIcon(topActivity),
+                        AppMetadataCache.getActivityIcon(packageManager, topActivity),
                         windowingMode
                     )
                 )
@@ -188,7 +187,7 @@ object AppUtils {
                             -1,
                             getPackageLabel(context, app),
                             app,
-                            context.packageManager.getApplicationIcon(app)
+                            AppMetadataCache.getApplicationIcon(context.packageManager, app)
                         )
                     )
                 }
@@ -216,18 +215,16 @@ object AppUtils {
     }
 
     fun getPackageLabel(context: Context, packageName: String): String {
-        try {
-            val packageManager = context.packageManager
-            val appInfo = packageManager.getApplicationInfo(packageName, 0)
-            return packageManager.getApplicationLabel(appInfo).toString()
+        return try {
+            AppMetadataCache.getApplicationLabel(context.packageManager, packageName)
         } catch (_: PackageManager.NameNotFoundException) {
+            ""
         }
-        return ""
     }
 
     fun getAppIcon(context: Context, app: String): Drawable {
         return try {
-            context.packageManager.getApplicationIcon(app)
+            AppMetadataCache.getApplicationIcon(context.packageManager, app)
         } catch (_: PackageManager.NameNotFoundException) {
             AppCompatResources.getDrawable(context, android.R.drawable.sym_def_app_icon)!!
         }

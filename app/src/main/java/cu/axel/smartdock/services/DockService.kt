@@ -114,6 +114,7 @@ import cu.axel.smartdock.models.WINDOWING_MODE_FREEFORM
 import cu.axel.smartdock.preferences.NAV_LONG_ACTIONS
 import cu.axel.smartdock.receivers.BatteryStatsReceiver
 import cu.axel.smartdock.receivers.SoundEventsReceiver
+import cu.axel.smartdock.utils.AppMetadataCache
 import cu.axel.smartdock.utils.AppUtils
 import cu.axel.smartdock.utils.ColorUtils
 import cu.axel.smartdock.utils.ColorUtils.getMainColors
@@ -129,6 +130,7 @@ import cu.axel.smartdock.wrappers.BluetoothManagerWrapper
 import cu.axel.smartdock.wrappers.WifiManagerWrapper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -297,6 +299,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
     private val registeredReceivers = mutableListOf<BroadcastReceiver>()
     private val serviceJob = SupervisorJob()
     private val serviceScope = CoroutineScope(serviceJob + Dispatchers.Main.immediate)
+    private var runningTasksJob: Job? = null
     private val binderReceivedListener = Shizuku.OnBinderReceivedListener { initWrappers() }
     private val binderDeadListener = Shizuku.OnBinderDeadListener { destroyWrappers() }
 
@@ -462,13 +465,25 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             }, IntentFilter(Intent.ACTION_WALLPAPER_CHANGED)
         )
 
-        val filter = IntentFilter(Intent.ACTION_PACKAGE_FULLY_REMOVED)
-        filter.addDataScheme("package")
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_CHANGED)
+            addAction(Intent.ACTION_PACKAGE_FULLY_REMOVED)
+            addDataScheme("package")
+        }
         registerManagedReceiver(object : BroadcastReceiver() {
             override fun onReceive(
                 context: Context?,
                 intent: Intent?
             ) {
+                val pkg = intent?.data?.schemeSpecificPart
+                if (pkg != null) {
+                    AppMetadataCache.invalidatePackage(pkg)
+                } else {
+                    AppMetadataCache.invalidateAll()
+                }
+                ColorUtils.clearDominantColorCache()
                 PinnedAppsRepository.invalidate()
                 loadPinnedApps()
                 updateRunningTasks()
@@ -1374,6 +1389,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             updateMenuIcon()
         else if (preference.startsWith("icon_")) {
             ColorUtils.clearDominantColorCache()
+            AppMetadataCache.invalidateAll()
             val iconPack = sharedPreferences.getString("icon_pack", "")!!
             iconPackUtils = if (iconPack.isNotEmpty()) {
                 IconPackUtils(this)
@@ -1483,62 +1499,70 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             return
         lastUpdate = now
 
-        val apps = ArrayList<DockApp>()
-        if (::pinnedApps.isInitialized)
-            pinnedApps.forEach { pinnedApp ->
-                apps.add(DockApp(pinnedApp.name, pinnedApp.packageName, pinnedApp.icon))
-            }
-
-        val gridSize = Utils.dpToPx(context, 52)
-
-        //TODO: We can eliminate another for
-        //TODO: Don't do anything if tasks has not changed
+        val pinnedSnapshot = if (::pinnedApps.isInitialized) pinnedApps.toList() else emptyList()
         val nApps =
             if (orientation == Configuration.ORIENTATION_PORTRAIT) maxApps else maxAppsLandscape
-        if (systemApp || DeviceUtils.hasShizukuPermission()) {
-            if (systemApp)
-                tasks = AppUtils.getRunningTasks(activityManager, null, packageManager, nApps)
-            else if (DeviceUtils.hasShizukuPermission())
-                tasks = AppUtils.getRunningTasks(
-                    activityManager,
-                    activityManagerWrapper,
-                    packageManager,
-                    nApps
-                )
-            for (j in 1..tasks.size) {
-                val task = tasks[tasks.size - j]
-                val index = AppUtils.containsTask(apps, task)
-                if (index != -1)
-                    apps[index].addTask(task)
-                else
-                    apps.add(DockApp(task))
-            }
-        } else {
-            tasks = AppUtils.getRecentTasks(context, nApps)
-            tasks.reversed().forEach { task ->
-                val index = AppUtils.containsTask(apps, task)
-                if (index == -1)
-                    apps.add(DockApp(task))
-            }
-        }
+        val useSystemApp = systemApp
+        val hasShizuku = DeviceUtils.hasShizukuPermission()
+        val amWrapper = activityManagerWrapper
 
-        val targetWidth = computeDockTasksWidth(
-            appCount = apps.size,
-            itemWidth = gridSize,
-            dockWidth = dockLayout.width,
-            navWidth = if (::navPanel.isInitialized) navPanel.width else 0,
-            trayWidth = if (::systemTray.isInitialized) systemTray.width else 0,
-            padding = Utils.dpToPx(context, 16)
-        )
-        if (tasksGv.layoutParams.width != targetWidth) {
-            tasksGv.layoutParams.width = targetWidth
-            tasksGv.requestLayout()
+        runningTasksJob?.cancel()
+        runningTasksJob = serviceScope.launch {
+            val (fetchedTasks, dockApps) = withContext(Dispatchers.Default) {
+                val apps = ArrayList<DockApp>(pinnedSnapshot.size + nApps)
+                for (pinnedApp in pinnedSnapshot) {
+                    apps.add(DockApp(pinnedApp.name, pinnedApp.packageName, pinnedApp.icon))
+                }
+
+                val taskList: ArrayList<AppTask> = if (useSystemApp || hasShizuku) {
+                    val running = if (useSystemApp) {
+                        AppUtils.getRunningTasks(activityManager, null, packageManager, nApps)
+                    } else {
+                        AppUtils.getRunningTasks(activityManager, amWrapper, packageManager, nApps)
+                    }
+                    for (j in 1..running.size) {
+                        val task = running[running.size - j]
+                        val index = AppUtils.containsTask(apps, task)
+                        if (index != -1)
+                            apps[index].addTask(task)
+                        else
+                            apps.add(DockApp(task))
+                    }
+                    running
+                } else {
+                    val recent = AppUtils.getRecentTasks(context, nApps)
+                    recent.reversed().forEach { task ->
+                        val index = AppUtils.containsTask(apps, task)
+                        if (index == -1)
+                            apps.add(DockApp(task))
+                    }
+                    recent
+                }
+                taskList to apps
+            }
+
+            if (!viewsInitialized) return@launch
+            tasks = fetchedTasks
+
+            val gridSize = Utils.dpToPx(context, 52)
+            val targetWidth = computeDockTasksWidth(
+                appCount = dockApps.size,
+                itemWidth = gridSize,
+                dockWidth = dockLayout.width,
+                navWidth = if (::navPanel.isInitialized) navPanel.width else 0,
+                trayWidth = if (::systemTray.isInitialized) systemTray.width else 0,
+                padding = Utils.dpToPx(context, 16)
+            )
+            if (tasksGv.layoutParams.width != targetWidth) {
+                tasksGv.layoutParams.width = targetWidth
+                tasksGv.requestLayout()
+            }
+            val adapter = tasksGv.adapter
+            if (adapter is DockAppAdapter && !recreateAdapter)
+                adapter.updateApps(dockApps)
+            else
+                tasksGv.adapter = DockAppAdapter(context, dockApps, this@DockService, iconPackUtils)
         }
-        val adapter = tasksGv.adapter
-        if (adapter is DockAppAdapter && !recreateAdapter)
-            adapter.updateApps(apps)
-        else
-            tasksGv.adapter = DockAppAdapter(context, apps, this, iconPackUtils)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

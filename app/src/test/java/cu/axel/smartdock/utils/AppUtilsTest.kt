@@ -14,12 +14,18 @@ import io.mockk.mockk
 import io.mockk.verify
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class AppUtilsTest {
+
+    @Before
+    fun setUp() {
+        AppMetadataCache.invalidateAll()
+    }
 
     @Test
     fun computeLaunchBounds_coversAllWindowModesWithoutOverlapOrEmptyRects() {
