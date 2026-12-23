@@ -188,6 +188,12 @@ internal fun resolveSearchEnterAction(
     }
 }
 
+internal fun shouldUsePrivilegedRunningTasks(
+    useSystemApp: Boolean,
+    hasShizuku: Boolean,
+    wrapperAlive: Boolean
+): Boolean = useSystemApp || (hasShizuku && wrapperAlive)
+
 internal fun computeAccessibilityEventTypes(customToastsEnabled: Boolean): Int {
     var types = AccessibilityEvent.TYPE_WINDOWS_CHANGED
     if (customToastsEnabled) {
@@ -411,8 +417,22 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
     private var cachedAvatarBitmap: Bitmap? = null
     private var lastAppMenuLarge: Boolean? = null
     private var lastFavoritesLarge: Boolean? = null
-    private val binderReceivedListener = Shizuku.OnBinderReceivedListener { initWrappers() }
+    private val binderReceivedListener = Shizuku.OnBinderReceivedListener {
+        initWrappers()
+        if (viewsInitialized) {
+            dockHandler.post { updateRunningTasks(force = true) }
+        }
+    }
     private val binderDeadListener = Shizuku.OnBinderDeadListener { destroyWrappers() }
+    private val permissionResultListener =
+        Shizuku.OnRequestPermissionResultListener { _, grantResult ->
+            if (grantResult == PackageManager.PERMISSION_GRANTED) {
+                initWrappers()
+                if (viewsInitialized) {
+                    dockHandler.post { updateRunningTasks(force = true) }
+                }
+            }
+        }
 
     override fun onCreate() {
         super.onCreate()
@@ -521,6 +541,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         initWrappers()
         Shizuku.addBinderReceivedListener(binderReceivedListener)
         Shizuku.addBinderDeadListener(binderDeadListener)
+        Shizuku.addRequestPermissionResultListener(permissionResultListener)
     }
 
     private fun loadIconPackAsync(iconPackName: String) {
@@ -1873,7 +1894,15 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             if (orientation == Configuration.ORIENTATION_PORTRAIT) maxApps else maxAppsLandscape
         val useSystemApp = systemApp
         val hasShizuku = DeviceUtils.hasShizukuPermission()
+        if (hasShizuku && activityManagerWrapper?.isAlive() != true) {
+            initWrappers()
+        }
         val amWrapper = activityManagerWrapper
+        val usePrivilegedTasks = shouldUsePrivilegedRunningTasks(
+            useSystemApp = useSystemApp,
+            hasShizuku = hasShizuku,
+            wrapperAlive = amWrapper?.isAlive() == true
+        )
 
         runningTasksJob?.cancel()
         runningTasksJob = serviceScope.launch {
@@ -1883,7 +1912,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                     apps.add(DockApp(pinnedApp.name, pinnedApp.packageName, pinnedApp.icon))
                 }
 
-                val taskList: ArrayList<AppTask> = if (useSystemApp || hasShizuku) {
+                val taskList: ArrayList<AppTask> = if (usePrivilegedTasks) {
                     val running = if (useSystemApp) {
                         AppUtils.getRunningTasks(activityManager, null, packageManager, nApps)
                     } else {
@@ -2506,6 +2535,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             dockHandler.removeCallbacksAndMessages(null)
         Shizuku.removeBinderReceivedListener(binderReceivedListener)
         Shizuku.removeBinderDeadListener(binderDeadListener)
+        Shizuku.removeRequestPermissionResultListener(permissionResultListener)
         if (::sharedPreferences.isInitialized)
             sharedPreferences.unregisterOnSharedPreferenceChangeListener(this)
         registeredReceivers.forEach { receiver ->

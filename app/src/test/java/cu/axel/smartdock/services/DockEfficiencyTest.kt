@@ -69,4 +69,12 @@ class DockEfficiencyTest {
         assertEquals(AudioManager.ADJUST_LOWER, computeVolumeAdjustDirection(-1.0f))
         assertEquals(AudioManager.ADJUST_SAME, computeVolumeAdjustDirection(0.0f))
     }
+
+    @Test
+    fun shouldUsePrivilegedRunningTasks_requiresAliveWrapperWhenNotSystemApp() {
+        assertTrue(shouldUsePrivilegedRunningTasks(useSystemApp = true, hasShizuku = false, wrapperAlive = false))
+        assertTrue(shouldUsePrivilegedRunningTasks(useSystemApp = false, hasShizuku = true, wrapperAlive = true))
+        assertFalse(shouldUsePrivilegedRunningTasks(useSystemApp = false, hasShizuku = true, wrapperAlive = false))
+        assertFalse(shouldUsePrivilegedRunningTasks(useSystemApp = false, hasShizuku = false, wrapperAlive = true))
+    }
 }
