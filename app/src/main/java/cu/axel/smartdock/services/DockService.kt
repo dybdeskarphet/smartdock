@@ -466,6 +466,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                 override fun closeTask(task: AppTask): Boolean {
                     if (!viewsInitialized || task.id == -1) return false
                     val wrapper = activityManagerWrapper ?: return false
+                    if (!wrapper.isAlive()) return false
                     wrapper.removeTask(task.id)
                     dockHandler.postDelayed({ updateRunningTasks(force = true) }, 250)
                     return true

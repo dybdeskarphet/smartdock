@@ -163,7 +163,9 @@ class DockAppAdapter(
                 true
             }
             itemView.setOnTouchListener { view, event ->
-                if (event.buttonState == MotionEvent.BUTTON_SECONDARY) {
+                if (event.actionMasked == MotionEvent.ACTION_DOWN &&
+                    (event.buttonState and MotionEvent.BUTTON_SECONDARY) != 0
+                ) {
                     listener.onDockAppLongClicked(app, view)
                     return@setOnTouchListener true
                 }

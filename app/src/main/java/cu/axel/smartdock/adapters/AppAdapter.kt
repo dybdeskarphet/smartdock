@@ -149,12 +149,13 @@ class AppAdapter(
     }
 
     fun filter(query: String) {
+        val trimmed = query.trim()
         val results = ArrayList<App>()
-        if (query.length > 1) {
-            if (query.matches("^[0-9]+(\\.[0-9]+)?[-+/*][0-9]+(\\.[0-9]+)?".toRegex())) {
+        if (trimmed.length > 1) {
+            if (trimmed.matches("^[0-9]+(\\.[0-9]+)?[-+/*][0-9]+(\\.[0-9]+)?".toRegex())) {
                 results.add(
                     App(
-                        Utils.solve(query).toString() + "", context.packageName + ".calc",
+                        Utils.solve(trimmed).toString() + "", context.packageName + ".calc",
                         ResourcesCompat.getDrawable(
                             context.resources,
                             R.drawable.ic_calculator,
@@ -163,14 +164,15 @@ class AppAdapter(
                     )
                 )
             } else {
+                val lower = trimmed.lowercase(Locale.getDefault())
                 for (app in allApps) {
-                    if (app.name.lowercase(Locale.getDefault())
-                            .contains(query.lowercase(Locale.getDefault()))
-                    ) results.add(app)
+                    if (app.name.lowercase(Locale.getDefault()).contains(lower)) {
+                        results.add(app)
+                    }
                 }
             }
             apps = results
-            this.query = query
+            this.query = trimmed
         } else {
             this.query = ""
             apps = allApps
@@ -193,7 +195,9 @@ class AppAdapter(
                 true
             }
             itemView.setOnTouchListener { view, event ->
-                if (event.buttonState == MotionEvent.BUTTON_SECONDARY) {
+                if (event.actionMasked == MotionEvent.ACTION_DOWN &&
+                    (event.buttonState and MotionEvent.BUTTON_SECONDARY) != 0
+                ) {
                     listener.onAppLongClicked(app, view)
                     return@setOnTouchListener true
                 }

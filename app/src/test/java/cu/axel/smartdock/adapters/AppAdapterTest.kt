@@ -56,6 +56,11 @@ class AppAdapterTest {
         adapter.onBindViewHolder(holder, 0)
         assertEquals("42.0", holder.nameTv.text.toString())
 
+        // Whitespace around query is trimmed consistently with resolveSearchEnterAction
+        adapter.filter("  ter  ")
+        assertEquals(1, adapter.itemCount)
+        assertEquals("Termux", adapter.getFirstApp()?.name)
+
         // No match yields null first app
         adapter.filter("zzzzz")
         assertEquals(0, adapter.itemCount)

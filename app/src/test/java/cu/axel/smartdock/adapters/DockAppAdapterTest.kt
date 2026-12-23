@@ -127,4 +127,39 @@ class DockAppAdapterTest {
         }
         assertEquals("com.termux", middleClickedPkg)
     }
+
+    @Test
+    fun rightClick_firesLongClickOnlyOnActionDown() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        var rightClickCount = 0
+        val listener = object : DockAppAdapter.OnDockAppClickListener {
+            override fun onDockAppClicked(app: DockApp, view: View) {}
+            override fun onDockAppLongClicked(app: DockApp, view: View) {
+                rightClickCount++
+            }
+        }
+        val app = DockApp(AppTask(7, "Termux", "com.termux", ColorDrawable(Color.DKGRAY)))
+        val adapter = DockAppAdapter(context, arrayListOf(app), listener, iconPackUtils = null)
+        val holder = adapter.onCreateViewHolder(FrameLayout(context), 0)
+        adapter.onBindViewHolder(holder, 0)
+
+        val props = arrayOf(MotionEvent.PointerProperties().apply { id = 0 })
+        val coords = arrayOf(MotionEvent.PointerCoords().apply { x = 10f; y = 10f })
+        val down = MotionEvent.obtain(
+            0L, 0L, MotionEvent.ACTION_DOWN, 1, props, coords,
+            0, MotionEvent.BUTTON_SECONDARY, 1f, 1f, 0, 0, 0, 0
+        )
+        val move = MotionEvent.obtain(
+            0L, 10L, MotionEvent.ACTION_MOVE, 1, props, coords,
+            0, MotionEvent.BUTTON_SECONDARY, 1f, 1f, 0, 0, 0, 0
+        )
+        try {
+            holder.itemView.dispatchTouchEvent(down)
+            holder.itemView.dispatchTouchEvent(move)
+        } finally {
+            down.recycle()
+            move.recycle()
+        }
+        assertEquals(1, rightClickCount)
+    }
 }
