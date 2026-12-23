@@ -186,6 +186,7 @@
     <string name="popups_disabled">Notification pop-ups disabled</string>
     <string name="silenced_notifications_title">Silenced notifications</string>
     <string name="hidden_notifications">Hidden notifications</string>
+    <string name="no_notifications">No notifications</string>
 
     <!-- Hot corners page -->
     <string name="hot_corners">Hot Corners</string>

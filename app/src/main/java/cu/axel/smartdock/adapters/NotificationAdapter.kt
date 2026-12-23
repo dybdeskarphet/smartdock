@@ -63,11 +63,18 @@ class NotificationAdapter(
         viewHolder.notifTitle.text = notificationTitle + formattedProgress
         viewHolder.notifText.text = notificationText
         if (sbn.isClearable) {
+            viewHolder.notifCancelBtn.visibility = View.VISIBLE
+            viewHolder.notifCancelBtn.isEnabled = true
             viewHolder.notifCancelBtn.alpha = 1f
             viewHolder.notifCancelBtn.setOnClickListener { view ->
                 listener.onNotificationCancelClicked(sbn, view)
             }
-        } else viewHolder.notifCancelBtn.alpha = 0f
+        } else {
+            viewHolder.notifCancelBtn.visibility = View.INVISIBLE
+            viewHolder.notifCancelBtn.isEnabled = false
+            viewHolder.notifCancelBtn.alpha = 0f
+            viewHolder.notifCancelBtn.setOnClickListener(null)
+        }
 
         if (AppUtils.isMediaNotification(notification) && notification.getLargeIcon() != null) {
             val padding = Utils.dpToPx(context, 0)
