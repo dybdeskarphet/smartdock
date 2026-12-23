@@ -79,80 +79,20 @@ object AppUtils {
         return apps
     }
 
-    fun getPinnedApps(context: Context, type: String): ArrayList<App> {
-        val file = File(context.filesDir, type)
-        val apps = ArrayList<App>()
-        val appsInfo = mutableListOf<LauncherActivityInfo>()
-        val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
-        val userManager = context.getSystemService(Context.USER_SERVICE) as UserManager
-        if (file.exists()) {
-            for (line in file.readLines()) {
-                if (line.isBlank()) continue
-                val info = line.split(" ")
-                val packageName = info[0]
-                val userHandle = userManager.getUserForSerialNumber(info[1].toLong())
-                val list = launcherApps.getActivityList(packageName, userHandle)
-                if (list.isNullOrEmpty()) unpinApp(context, packageName, type)
-                appsInfo.addAll(list)
-            }
-        }
+    fun getPinnedApps(context: Context, type: String): ArrayList<App> =
+        PinnedAppsRepository.getPinnedApps(context, type)
 
-        for (appInfo in appsInfo) {
-            apps.add(
-                App(
-                    appInfo.label.toString(),
-                    appInfo.componentName.packageName,
-                    appInfo.getIcon(0),
-                    appInfo.componentName,
-                    appInfo.user
-                )
-            )
-        }
-        return apps
-    }
+    fun pinApp(context: Context, app: App, type: String) =
+        PinnedAppsRepository.pinApp(context, app, type)
 
-    fun pinApp(context: Context, app: App, type: String) {
-        val userManager = context.getSystemService(Context.USER_SERVICE) as UserManager
-        val file = File(context.filesDir, type)
-        file.appendText("${app.packageName} ${userManager.getSerialNumberForUser(app.userHandle)}\n")
-    }
+    fun unpinApp(context: Context, packageName: String, type: String) =
+        PinnedAppsRepository.unpinApp(context, packageName, type)
 
-    fun unpinApp(context: Context, packageName: String, type: String) {
-        val file = File(context.filesDir, type)
-        val updatedList = file.readLines().filter { it.split(" ")[0] != packageName }
-        if (updatedList.isNotEmpty()) file.writeText(updatedList.joinToString("\n") + "\n")
-        else {
-            file.writeText("")
-        }
-    }
+    fun moveApp(context: Context, app: App, type: String, direction: Int) =
+        PinnedAppsRepository.moveApp(context, app, type, direction)
 
-    fun moveApp(context: Context, app: App, type: String, direction: Int) {
-        val file = File(context.filesDir, type)
-        val lines = file.readLines().toMutableList()
-
-        val lineIndex = lines.indexOfFirst { it.split(" ")[0] == app.packageName }
-
-        if (lineIndex != -1) {
-            if (direction == 0 && lineIndex > 0) {
-                val line = lines.removeAt(lineIndex)
-                lines.add(lineIndex - 1, line)
-            } else if (direction == 1 && lineIndex < lines.size - 1) {
-                val line = lines.removeAt(lineIndex)
-                lines.add(lineIndex + 1, line)
-            }
-
-            file.writeText(lines.joinToString("\n") + "\n")
-        }
-    }
-
-    fun isPinned(context: Context, app: App, type: String): Boolean {
-        val file = File(context.filesDir, type)
-        if (!file.exists()) return false
-        file.readLines().forEach { line ->
-            if (line.split(" ")[0] == app.packageName) return true
-        }
-        return false
-    }
+    fun isPinned(context: Context, app: App, type: String): Boolean =
+        PinnedAppsRepository.isPinned(context, app, type)
 
     fun isGame(packageManager: PackageManager, packageName: String): Boolean {
         return try {
