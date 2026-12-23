@@ -11,8 +11,8 @@ android {
         applicationId "cu.axel.smartdock"
         minSdk 30
         targetSdk 36
-        versionCode 1160
-        versionName "1.16.0"
+        versionCode 1161
+        versionName "1.16.1"
     }
 
     def releaseKeystorePath = System.getenv("SIGNING_KEYSTORE_PATH")
