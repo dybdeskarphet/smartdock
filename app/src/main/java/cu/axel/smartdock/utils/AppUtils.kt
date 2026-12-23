@@ -163,11 +163,17 @@ object AppUtils {
         }
     }
 
+    private val getWindowingModeMethod by lazy {
+        runCatching {
+            ActivityManager.RunningTaskInfo::class.java.getMethod("getWindowingMode")
+        }.getOrNull()
+    }
+
     private fun getCurrentLauncher(packageManager: PackageManager): String {
         val intent = Intent(Intent.ACTION_MAIN)
         intent.addCategory(Intent.CATEGORY_HOME)
         val resolveInfo = packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
-        return resolveInfo!!.activityInfo.packageName
+        return resolveInfo?.activityInfo?.packageName ?: ""
     }
 
     fun getRunningTasks(
@@ -178,36 +184,41 @@ object AppUtils {
     ): ArrayList<AppTask> {
         val tasksInfo =
             iActivityManager?.getRunningTasks(max) ?: activityManager.getRunningTasks(max)
-        if (!tasksInfo.isNullOrEmpty())
-            currentApp = tasksInfo.first().baseActivity!!.packageName
-        val getWindowingModeMethod =
-            ActivityManager.RunningTaskInfo::class.java.getMethod("getWindowingMode")
+        if (tasksInfo.isNullOrEmpty()) return ArrayList()
+        tasksInfo.firstOrNull()?.baseActivity?.packageName?.let { currentApp = it }
+        val currentLauncher = getCurrentLauncher(packageManager)
         val appTasks = ArrayList<AppTask>()
         for (taskInfo in tasksInfo) {
             try {
+                val baseActivity = taskInfo.baseActivity ?: continue
+                val topActivity = taskInfo.topActivity ?: continue
+
                 //Exclude systemui, launcher and other system apps from the tasklist
-                if (taskInfo.baseActivity!!.packageName.contains("com.android.systemui") || taskInfo.baseActivity!!.packageName.contains(
+                if (baseActivity.packageName.contains("com.android.systemui") || baseActivity.packageName.contains(
                         "com.google.android.packageinstaller"
-                    ) || taskInfo.baseActivity!!.className == "com.android.quickstep.RecentsActivity"
+                    ) || baseActivity.className == "com.android.quickstep.RecentsActivity"
                 ) continue
 
                 //Hack to save Dock settings activity from being excluded
-                if (!(taskInfo.topActivity!!.className == "cu.axel.smartdock.activities.MainActivity" || taskInfo.topActivity!!.className == "cu.axel.smartdock.activities.DebugActivity") && taskInfo.topActivity!!.packageName == getCurrentLauncher(
-                        packageManager
-                    )
+                if (!(topActivity.className == "cu.axel.smartdock.activities.MainActivity" || topActivity.className == "cu.axel.smartdock.activities.DebugActivity")
+                    && currentLauncher.isNotEmpty()
+                    && topActivity.packageName == currentLauncher
                 ) continue
 
                 if (!taskInfo.isRunning)
                     continue
 
+                val windowingMode =
+                    runCatching { getWindowingModeMethod?.invoke(taskInfo) as? Int }.getOrNull() ?: -1
+
                 appTasks.add(
                     AppTask(
                         taskInfo.id,
-                        packageManager.getActivityInfo(taskInfo.topActivity!!, 0)
+                        packageManager.getActivityInfo(topActivity, 0)
                             .loadLabel(packageManager).toString(),
-                        taskInfo.topActivity!!.packageName,
-                        packageManager.getActivityIcon(taskInfo.topActivity!!),
-                        getWindowingModeMethod.invoke(taskInfo) as Int
+                        topActivity.packageName,
+                        packageManager.getActivityIcon(topActivity),
+                        windowingMode
                     )
                 )
             } catch (_: PackageManager.NameNotFoundException) {
@@ -286,65 +297,57 @@ object AppUtils {
         context: Context, mode: String, dockHeight: Int, displayId: Int = Display.DEFAULT_DISPLAY
     ): Rect {
         val sharedPreferences = PreferenceManager.getDefaultSharedPreferences(context)
-        var left = 0
-        var top = 0
-        var right = 0
-        var bottom = 0
         val bounds = DeviceUtils.getDisplayBounds(context, displayId)
-        val deviceWidth = bounds.width()
-        val deviceHeight = bounds.height()
         val statusBarHeight = DeviceUtils.getStatusBarHeight(context)
         val navHeight = DeviceUtils.getNavBarHeight(context)
-        val usableHeight =
-            if (DeviceUtils.shouldApplyNavbarFix()) deviceHeight - max(
-                dockHeight,
-                navHeight
-            ) - statusBarHeight
-            else deviceHeight - dockHeight - statusBarHeight
-        val scaleFactor = sharedPreferences.getString("scale_factor", "1.0")!!.toFloat()
-        when (mode) {
+        val scaleFactor = sharedPreferences.getString("scale_factor", "1.0")?.toFloatOrNull() ?: 1.0f
+        return computeLaunchBounds(
+            mode = mode,
+            deviceWidth = bounds.width(),
+            deviceHeight = bounds.height(),
+            statusBarHeight = statusBarHeight,
+            navHeight = navHeight,
+            dockHeight = dockHeight,
+            applyNavbarFix = DeviceUtils.shouldApplyNavbarFix(),
+            scaleFactor = scaleFactor
+        )
+    }
+
+    internal fun computeLaunchBounds(
+        mode: String,
+        deviceWidth: Int,
+        deviceHeight: Int,
+        statusBarHeight: Int,
+        navHeight: Int,
+        dockHeight: Int,
+        applyNavbarFix: Boolean,
+        scaleFactor: Float
+    ): Rect {
+        val safeScale = if (scaleFactor > 0f && scaleFactor.isFinite()) scaleFactor else 1.0f
+        val bottomReserve = if (applyNavbarFix) max(dockHeight, navHeight) else dockHeight
+        val usableTop = statusBarHeight.coerceAtLeast(0)
+        val usableBottom = (deviceHeight - bottomReserve).coerceAtLeast(usableTop)
+        val usableHeight = (usableBottom - usableTop).coerceAtLeast(0)
+
+        return when (mode) {
+            "fullscreen" -> Rect(0, 0, deviceWidth, deviceHeight)
+            "maximized" -> Rect(0, usableTop, deviceWidth, usableBottom)
             "standard" -> {
-                left = (deviceWidth / (5 * scaleFactor)).toInt()
-                top = ((usableHeight + statusBarHeight) / (7 * scaleFactor)).toInt()
-                right = deviceWidth - left
-                bottom = usableHeight + dockHeight - top
+                val marginX = (deviceWidth / (5f * safeScale)).toInt().coerceIn(0, deviceWidth / 3)
+                val marginY = (usableHeight / (7f * safeScale)).toInt().coerceIn(0, usableHeight / 3)
+                Rect(marginX, usableTop + marginY, deviceWidth - marginX, usableBottom - marginY)
             }
-
-            "maximized" -> {
-                right = deviceWidth
-                bottom = usableHeight
-            }
-
             "portrait" -> {
-                left = deviceWidth / 3
-                top = usableHeight / 15
-                right = deviceWidth - left
-                bottom = usableHeight + dockHeight - top
+                val marginX = deviceWidth / 3
+                val marginY = usableHeight / 15
+                Rect(marginX, usableTop + marginY, deviceWidth - marginX, usableBottom - marginY)
             }
-
-            "tiled-left" -> {
-                right = deviceWidth / 2
-                bottom = usableHeight
-            }
-
-            "tiled-top" -> {
-                right = deviceWidth
-                bottom = (usableHeight + statusBarHeight) / 2
-            }
-
-            "tiled-right" -> {
-                left = deviceWidth / 2
-                right = deviceWidth
-                bottom = usableHeight
-            }
-
-            "tiled-bottom" -> {
-                right = deviceWidth
-                top = (usableHeight + statusBarHeight) / 2
-                bottom = usableHeight + statusBarHeight
-            }
+            "tiled-left" -> Rect(0, usableTop, deviceWidth / 2, usableBottom)
+            "tiled-right" -> Rect(deviceWidth / 2, usableTop, deviceWidth, usableBottom)
+            "tiled-top" -> Rect(0, usableTop, deviceWidth, usableTop + usableHeight / 2)
+            "tiled-bottom" -> Rect(0, usableTop + usableHeight / 2, deviceWidth, usableBottom)
+            else -> Rect(0, usableTop, deviceWidth, usableBottom)
         }
-        return Rect(left, top, right, bottom)
     }
 
     fun makeActivityOptions(
@@ -378,12 +381,22 @@ object AppUtils {
         return options
     }
 
-    fun resizeTask(context: Context, mode: String, taskId: Int, dockHeight: Int) {
+    fun resizeTask(
+        context: Context,
+        mode: String,
+        taskId: Int,
+        dockHeight: Int,
+        activityManagerWrapper: ActivityManagerWrapper? = null
+    ) {
         if (taskId < 0) return
         val bounds = makeLaunchBounds(context, mode, dockHeight)
-        DeviceUtils.runAsRoot(
-            "am task resize " + taskId + " " + bounds.left + " " + bounds.top + " " + bounds.right + " " + bounds.bottom
-        )
+        if (activityManagerWrapper?.isAlive() == true) {
+            activityManagerWrapper.resizeTask(taskId, bounds)
+        } else {
+            DeviceUtils.runAsRoot(
+                "am task resize $taskId ${bounds.left} ${bounds.top} ${bounds.right} ${bounds.bottom}"
+            )
+        }
     }
 
     fun containsTask(apps: ArrayList<DockApp>, task: AppTask): Int {
