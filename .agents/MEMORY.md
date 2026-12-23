@@ -10,25 +10,33 @@
 ## 2. Architecture Notes
 - Single `:app` module, XML views, 1-table SQLite DB (`DBHelper`) for per-app launch modes.
 - `utils/PinnedAppsRepository.kt`: Cached, deduplicating repository backing `pinned.lst`, `dock_pinned.lst`, and `desktop.lst` (`AppUtils` delegates to it).
-- `services/KeyboardShortcutHandler.kt`: Decoupled, unit-testable router for Alt/Alt+Shift/direct keyboard shortcuts delegated from `DockService.onKeyEvent`.
-- `services/DockService.kt`: `AccessibilityService` owning dock overlay, app menu, QS/notifications panel, power menu, hot corners, Shizuku wrappers, and managed broadcasts/coroutines (`serviceJob`/`serviceScope`, `registeredReceivers`, `viewsInitialized`, `safeRemoveView`).
+- `utils/AppMetadataCache.kt`: Bounded 128-entry `LruCache` for activity/app icons & labels, invalidated per-package or globally on package broadcasts and icon pack changes.
+- `services/KeyboardShortcutHandler.kt`: Decoupled, unit-testable router for Alt/Alt+Shift/direct keyboard shortcuts (`Alt+Tab`/`Alt+Shift+Tab`, `Alt+F4`, `Alt+1..9`, `Esc` overlay dismissal, tiling/display moves) delegated from `DockService.onKeyEvent`.
+- `services/DockService.kt`: `AccessibilityService` owning dock overlay, app menu, QS/notifications panel, power menu, hot corners, Shizuku wrappers, off-main-thread task polling & async icon pack/avatar loading, compact `36dp..70dp` dock scaling (`computeDockSizeMetrics`), tray scroll-wheel volume adjustment, and managed broadcasts/coroutines (`serviceJob`/`serviceScope`, `registeredReceivers`, `viewsInitialized`, `safeRemoveView`).
 - `services/NotificationService.kt` + `components/NotificationLayout.kt` + `utils/NotificationActionRenderer.kt`: AIDL bridge (`INotificationServiceBridge` / `INotificationCallback`), with Binder callbacks marshaled to `dockHandler` (main looper) and shared safe action rendering.
 - `wrappers/`: `ActivityManagerWrapper`, `WifiManagerWrapper`, `BluetoothManagerWrapper` wrapping system binders via `ShizukuBinderWrapper`, isolated and `runCatching`-guarded.
 - `App.kt`: Installs a `DefaultUncaughtExceptionHandler` that schedules `DebugActivity` and kills the process (`Process.killProcess` / `exitProcess(2)`).
 
-## 3. Audit Checklist (Baseline `517604a`)
+## 3. Audit & Roadmap Checklist (Baseline `517604a`)
 - [x] **Wave 1 (DB/Utils/Receivers/Prefs):** Cursor `.use{}` in `DBHelper`, recycled bitmap + space-preserving restore + safe `solve` in `Utils`, guarded `NotificationService`, fixed `BatteryStatsReceiver`, fixed `LauncherActivity` package intents & receiver leak, aligned `IconPackPreference` deduplication, cleared recycled switch listener in `NavActionChooserPreference`.
 - [x] **Wave 2 (Windowing/Tasks/Dock Actions):** Consistent `AppUtils.computeLaunchBounds` (including `fullscreen`), null-safe `getRunningTasks` with cached reflection + hoisted launcher lookup, Shizuku-first `resizeTask`, typed `Action.id` fixing Snap Left/Right vs Move Left/Right, fixed `HotCornersHoverListener` for bottom-right corner, removed debug `Toast`.
 - [x] **Wave 3 (Lifecycle/Threading/Leaks):** Guarded `onConfigurationChanged`/`onSharedPreferenceChanged` before `viewsInitialized`, posted AIDL notification callbacks to `dockHandler`, tracked/unregistered all receivers, Shizuku listeners, network callback, and guarded `unbindService`, managed `serviceScope`, `safeRemoveView`, hardened Shizuku wrappers.
 - [x] **Wave 4 (Perf/Deduplication/Build):** Bounded `LruCache` for dominant icon colors in `ColorUtils`, `DiffUtil` in `DockAppAdapter`, shared `NotificationActionRenderer`, removed `jcenter()`.
 - [x] **Wave 5 (Remaining Bugs & Key Extractions):** Fixed QS brightness slider (`max = 255`, `fromUser`, dialog on drag start), fixed QS `lock_landscape` default mismatch, fixed double-scaled `dpToPx(measuredHeight / 2)` context menu offset in `DockService` and `LauncherActivity`, fixed `AppAdapter` 1-char highlight stickiness & empty-query span allocation, avoided per-keystroke disk/IPC in app search + safe adapter cast, read `EXTRA_TITLE` as `CharSequence` + null-guarded `smallIcon`, removed `MainActivity` Shizuku listener leak, fixed `IconPackUtils` `<iconback img="..."/>` parsing, extracted `PinnedAppsRepository` and `KeyboardShortcutHandler`.
 - [x] **Wave 6 (UI Polish & Notification UX):** Synced initial notification badge count on `NotificationService` bind, disabled/dimmed `cancel_all_n_btn` when 0 notifications are clearable + added empty state (`no_notifications`), properly hid/cleared non-clearable `X` buttons in `NotificationAdapter`, added `requestLayout()` on `DockAppAdapter` active indicator width changes, clamped centered `tasksGv` width between `nav_panel` and `system_tray`, made App Menu / QS / Power Menu mutually exclusive + improved outside-tap dismiss, clamped context/task popups to display bounds, centered Power Menu + unified 65dp buttons, fixed squished `task_count_badge`, switched `apps_menu` `RecyclerView` to `0dp` weight height.
+- [x] **Efficiency & Laptop-Workstation Roadmap (`.agents/ROADMAP.md`, Phases 1–6):**
+  - Phase 1: Trimmed `accessibility_service.xml` (`notificationTimeout=100`, dynamic `TYPE_NOTIFICATION_STATE_CHANGED`), zero-animation fast paths when `ANIMATOR_DURATION_SCALE == 0`.
+  - Phase 2: `AppMetadataCache` + off-main-thread conflated `updateRunningTasks()` + package cache invalidation.
+  - Phase 3: Cached installed apps & circular avatar bitmap, async `IconPackUtils` loading on `Dispatchers.IO`, `DiffUtil` in `AppAdapter` & `NotificationAdapter`.
+  - Phase 4: Keyboard-first App Menu `Enter` (launch top match / copy calc result), `Shift+Enter` web search, `Esc` dismisses active overlay.
+  - Phase 5: `Alt+Tab` / `Alt+Shift+Tab`, `Alt+F4`, `Alt+1..9` (preserving `Alt+Shift+1..4` display move).
+  - Phase 6: Compact `36dp..70dp` dock scaling (`computeDockSizeMetrics`), `TooltipCompat` hover tooltips, middle-click new instance, tray scroll-wheel media volume adjustment.
 
 ## 4. Decisions & Log
 - **2026-12-23:** Set up Nix devShell (`flake.nix`) + JVM/Robolectric/MockK test harness (`app/src/test/`).
 - **2026-12-23:** Completed Waves 1–5 audit fixes & refactors (`assembleDebug` passing, live-verified on Tab S10 FE `SM-X520`).
 - **2026-12-23:** Caught and fixed live lockscreen dock disappearance bug (`ACTION_USER_PRESENT` + `dockLayout` sync).
-- **2026-12-23:** Completed Wave 6 UI polish & notification UX (**31/31 tests passing** across 16 suites, installed on Tab S10 FE).
+- **2026-12-23:** Completed Wave 6 UI polish & notification UX and Phases 1–6 of the Efficiency & Laptop-Workstation Roadmap (**43/43 tests passing** across 18 suites, installed on Tab S10 FE).
 
 ## 5. Active TODO & Next Candidates
 - [ ] Optional further decomposition of `DockService.kt` (`QuickSettingsController`, `AppMenuController`, `ContextMenuController`) only as we add features in those areas.
