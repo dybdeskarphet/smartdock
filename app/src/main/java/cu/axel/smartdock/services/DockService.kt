@@ -1407,6 +1407,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         else if (preference == "menu_icon_uri")
             updateMenuIcon()
         else if (preference.startsWith("icon_")) {
+            ColorUtils.clearDominantColorCache()
             val iconPack = sharedPreferences.getString("icon_pack", "")!!
             iconPackUtils = if (iconPack.isNotEmpty()) {
                 IconPackUtils(this)

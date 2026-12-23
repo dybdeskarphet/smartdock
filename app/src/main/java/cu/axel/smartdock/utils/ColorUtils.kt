@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.graphics.PorterDuff
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.util.LruCache
 import android.view.View
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.DynamicColors
@@ -21,6 +22,12 @@ import androidx.core.content.withStyledAttributes
 import androidx.core.graphics.createBitmap
 
 object ColorUtils {
+    private val dominantColorCache = LruCache<Any, Int>(128)
+
+    fun clearDominantColorCache() {
+        dominantColorCache.evictAll()
+    }
+
     @SuppressLint("MissingPermission")
     private fun getWallpaperColors(context: Context): ArrayList<String> {
         val wallpaperColors = ArrayList<String>()
@@ -69,14 +76,26 @@ object ColorUtils {
     }
 
     private fun getBitmapDominantColor(bitmap: Bitmap): Int {
-        var color = bitmap[bitmap.width / 2, bitmap.height / 9]
-        if (color == Color.TRANSPARENT) color = bitmap[bitmap.width / 4, bitmap.height / 2]
-        if (color == Color.TRANSPARENT) color = bitmap[bitmap.width / 2, bitmap.height / 2]
+        if (bitmap.width <= 0 || bitmap.height <= 0) return Color.TRANSPARENT
+        val w = bitmap.width
+        val h = bitmap.height
+        var color = bitmap[(w / 2).coerceIn(0, w - 1), (h / 9).coerceIn(0, h - 1)]
+        if (color == Color.TRANSPARENT) color = bitmap[(w / 4).coerceIn(0, w - 1), (h / 2).coerceIn(0, h - 1)]
+        if (color == Color.TRANSPARENT) color = bitmap[(w / 2).coerceIn(0, w - 1), (h / 2).coerceIn(0, h - 1)]
         return color
     }
 
-    fun getDrawableDominantColor(drawable: Drawable): Int {
-        return getBitmapDominantColor(drawableToBitmap(drawable))
+    fun getDrawableDominantColor(drawable: Drawable?, cacheKey: Any? = null): Int {
+        if (drawable == null) return Color.TRANSPARENT
+        val key = cacheKey ?: drawable.constantState
+        if (key != null) {
+            dominantColorCache.get(key)?.let { return it }
+        }
+        val color = getBitmapDominantColor(drawableToBitmap(drawable))
+        if (key != null) {
+            dominantColorCache.put(key, color)
+        }
+        return color
     }
 
     private fun drawableToBitmap(drawable: Drawable): Bitmap {

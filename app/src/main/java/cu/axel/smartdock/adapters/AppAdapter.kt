@@ -89,7 +89,10 @@ class AppAdapter(
             viewHolder.iconIv.setBackgroundResource(iconBackground)
             ColorUtils.applyColor(
                 viewHolder.iconIv,
-                ColorUtils.getDrawableDominantColor(viewHolder.iconIv.drawable)
+                ColorUtils.getDrawableDominantColor(
+                    viewHolder.iconIv.drawable,
+                    "app_bg:${app.packageName}"
+                )
             )
         }
         viewHolder.bind(app, listener)

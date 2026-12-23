@@ -8,6 +8,7 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.preference.PreferenceManager
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import cu.axel.smartdock.R
 import cu.axel.smartdock.models.DockApp
@@ -24,6 +25,7 @@ class DockAppAdapter(
     private val iconPadding: Int
     private val iconTheming: Boolean
     private val tintIndicators: Boolean
+    private var lastCurrentApp: String = AppUtils.currentApp
 
     interface OnDockAppClickListener {
         fun onDockAppClicked(app: DockApp, view: View)
@@ -56,7 +58,10 @@ class DockAppAdapter(
             if (tintIndicators)
                 ColorUtils.applyColor(
                     viewHolder.runningIndicator,
-                    ColorUtils.manipulateColor(ColorUtils.getDrawableDominantColor(app.icon), 2f)
+                    ColorUtils.manipulateColor(
+                        ColorUtils.getDrawableDominantColor(app.icon, "dock:${app.packageName}"),
+                        2f
+                    )
                 )
 
             viewHolder.runningIndicator.alpha = if (app.tasks[0].id != -1) 1f else 0f
@@ -81,7 +86,10 @@ class DockAppAdapter(
             viewHolder.iconIv.setBackgroundResource(iconBackground)
             ColorUtils.applyColor(
                 viewHolder.iconIv,
-                ColorUtils.getDrawableDominantColor(viewHolder.iconIv.drawable)
+                ColorUtils.getDrawableDominantColor(
+                    viewHolder.iconIv.drawable,
+                    "dock_bg:${app.packageName}"
+                )
             )
         }
         viewHolder.bind(app, listener)
@@ -92,8 +100,33 @@ class DockAppAdapter(
     }
 
     fun updateApps(newApps: ArrayList<DockApp>) {
+        val oldApps = apps
+        val oldCurrentApp = lastCurrentApp
+        val newCurrentApp = AppUtils.currentApp
+        val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+            override fun getOldListSize(): Int = oldApps.size
+            override fun getNewListSize(): Int = newApps.size
+
+            override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean {
+                return oldApps[oldItemPosition].packageName == newApps[newItemPosition].packageName
+            }
+
+            override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean {
+                val oldItem = oldApps[oldItemPosition]
+                val newItem = newApps[newItemPosition]
+                if (oldItem.packageName != newItem.packageName) return false
+                if (oldItem.tasks.size != newItem.tasks.size) return false
+                for (i in oldItem.tasks.indices) {
+                    if (oldItem.tasks[i].id != newItem.tasks[i].id) return false
+                }
+                val wasCurrent = oldItem.packageName == oldCurrentApp
+                val isCurrent = newItem.packageName == newCurrentApp
+                return wasCurrent == isCurrent
+            }
+        })
         apps = newApps
-        notifyDataSetChanged()
+        lastCurrentApp = newCurrentApp
+        diff.dispatchUpdatesTo(this)
     }
 
     class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
