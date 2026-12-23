@@ -13,6 +13,7 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.content.res.ResourcesCompat
 import androidx.preference.PreferenceManager
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import cu.axel.smartdock.R
 import cu.axel.smartdock.models.App
@@ -103,15 +104,39 @@ class AppAdapter(
     }
 
     fun updateApps(newApps: List<App>) {
-        this.apps = newApps
+        val snapshot = newApps.toList()
         this.allApps.clear()
-        this.allApps.addAll(newApps)
+        this.allApps.addAll(snapshot)
         // If a query is active, re-apply it
         if (::query.isInitialized && query.isNotEmpty()) {
             filter(query)
         } else {
-            this.apps = newApps
-            notifyDataSetChanged()
+            val oldApps = this.apps
+            val diffResult = DiffUtil.calculateDiff(AppDiffCallback(oldApps, snapshot))
+            this.apps = snapshot
+            diffResult.dispatchUpdatesTo(this)
+        }
+    }
+
+    private class AppDiffCallback(
+        private val oldList: List<App>,
+        private val newList: List<App>
+    ) : DiffUtil.Callback() {
+        override fun getOldListSize(): Int = oldList.size
+        override fun getNewListSize(): Int = newList.size
+
+        override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean {
+            val old = oldList[oldItemPosition]
+            val new = newList[newItemPosition]
+            return old.packageName == new.packageName &&
+                old.componentName == new.componentName &&
+                old.userHandle == new.userHandle
+        }
+
+        override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean {
+            val old = oldList[oldItemPosition]
+            val new = newList[newItemPosition]
+            return old.name == new.name && old.icon === new.icon
         }
     }
 

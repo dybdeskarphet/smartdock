@@ -14,6 +14,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.preference.PreferenceManager
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import cu.axel.smartdock.R
 import cu.axel.smartdock.utils.AppUtils
@@ -104,9 +105,41 @@ class NotificationAdapter(
         return notifications.size
     }
 
-    fun updateNotifications(newNotifications: Array<StatusBarNotification>){
+    fun updateNotifications(newNotifications: Array<StatusBarNotification>) {
+        val oldNotifications = notifications
+        val diffResult = DiffUtil.calculateDiff(
+            NotificationDiffCallback(oldNotifications, newNotifications)
+        )
         notifications = newNotifications
-        notifyDataSetChanged()
+        diffResult.dispatchUpdatesTo(this)
+    }
+
+    private class NotificationDiffCallback(
+        private val oldList: Array<StatusBarNotification>,
+        private val newList: Array<StatusBarNotification>
+    ) : DiffUtil.Callback() {
+        override fun getOldListSize(): Int = oldList.size
+        override fun getNewListSize(): Int = newList.size
+
+        override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean {
+            return oldList[oldItemPosition].key == newList[newItemPosition].key
+        }
+
+        override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean {
+            val old = oldList[oldItemPosition]
+            val new = newList[newItemPosition]
+            val oldExtras = old.notification.extras
+            val newExtras = new.notification.extras
+            return old.packageName == new.packageName &&
+                old.isClearable == new.isClearable &&
+                oldExtras?.getCharSequence(Notification.EXTRA_TITLE)?.toString() ==
+                newExtras?.getCharSequence(Notification.EXTRA_TITLE)?.toString() &&
+                oldExtras?.getCharSequence(Notification.EXTRA_TEXT)?.toString() ==
+                newExtras?.getCharSequence(Notification.EXTRA_TEXT)?.toString() &&
+                oldExtras?.getInt(Notification.EXTRA_PROGRESS) ==
+                newExtras?.getInt(Notification.EXTRA_PROGRESS) &&
+                (old.notification.actions?.size ?: 0) == (new.notification.actions?.size ?: 0)
+        }
     }
 
     class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {

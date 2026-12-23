@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.service.notification.StatusBarNotification
 import android.view.View
 import android.widget.FrameLayout
+import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import io.mockk.every
 import io.mockk.mockk
@@ -59,5 +60,41 @@ class NotificationAdapterTest {
         holder.notifCancelBtn.performClick()
         verify(exactly = 0) { listener.onNotificationCancelClicked(ongoing, any()) }
         verify(exactly = 1) { listener.onNotificationCancelClicked(clearable, any()) }
+    }
+
+    @Test
+    fun updateNotifications_usesDiffUtilForNoOpAndDeltaUpdates() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val listener = mockk<NotificationAdapter.OnNotificationClickListener>(relaxed = true)
+        val n1 = fakeSbn("com.one", "Title 1", clearable = true)
+        val n2 = fakeSbn("com.two", "Title 2", clearable = false)
+        val n1Updated = fakeSbn("com.one", "Title 1 Updated", clearable = true)
+
+        val adapter = NotificationAdapter(context, arrayOf(n1), listener)
+        var fullResets = 0
+        var inserts = 0
+        var changes = 0
+        adapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
+            override fun onChanged() { fullResets++ }
+            override fun onItemRangeInserted(positionStart: Int, itemCount: Int) { inserts += itemCount }
+            override fun onItemRangeChanged(positionStart: Int, itemCount: Int, payload: Any?) { changes += itemCount }
+        })
+
+        // Same notification content -> zero notifications
+        adapter.updateNotifications(arrayOf(n1))
+        assertEquals(0, fullResets)
+        assertEquals(0, inserts)
+        assertEquals(0, changes)
+
+        // Adding n2 -> targeted insert, no full reset
+        adapter.updateNotifications(arrayOf(n1, n2))
+        assertEquals(0, fullResets)
+        assertEquals(1, inserts)
+        assertEquals(2, adapter.itemCount)
+
+        // Updating n1's title with same key -> targeted change, no full reset
+        adapter.updateNotifications(arrayOf(n1Updated, n2))
+        assertEquals(0, fullResets)
+        assertEquals(1, changes)
     }
 }

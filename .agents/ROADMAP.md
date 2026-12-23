@@ -21,10 +21,10 @@ Living roadmap for making this fork fast, low-overhead, and genuinely budget-lap
 - [x] Unit/coroutine tests for cache hit/invalidation and latest-wins conflation.
 
 ## Phase 3 — Instant App Menu & Async Icon Pack
-- [ ] Cache installed apps list, favorite apps list, and circular user avatar bitmap in memory; listen for `ACTION_PACKAGE_ADDED`/`CHANGED`/`REPLACED`/`REMOVED` to invalidate.
-- [ ] Load `IconPackUtils` off the main thread (`Dispatchers.IO`) so `DockService.onCreate()` never stalls on large icon packs.
-- [ ] Switch `AppAdapter` and `NotificationAdapter` to `DiffUtil`.
-- [ ] Robolectric tests for `AppAdapter`/`NotificationAdapter` diff updates and cache invalidation.
+- [x] Cache installed apps list, favorite apps list, and circular user avatar bitmap in memory; listen for `ACTION_PACKAGE_ADDED`/`CHANGED`/`REPLACED`/`REMOVED` to invalidate.
+- [x] Load `IconPackUtils` off the main thread (`Dispatchers.IO`) so `DockService.onCreate()` never stalls on large icon packs.
+- [x] Switch `AppAdapter` and `NotificationAdapter` to `DiffUtil`.
+- [x] Robolectric tests for `AppAdapter`/`NotificationAdapter` diff updates and cache invalidation.
 
 ## Phase 4 — Keyboard-First App Launcher (Spotlight / rofi UX)
 - [ ] In App Menu search, `Enter` launches the top matched app (or copies calculator result); `Shift+Enter` or clicking the bottom row performs web search.

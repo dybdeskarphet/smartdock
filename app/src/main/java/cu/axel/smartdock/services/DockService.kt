@@ -27,6 +27,7 @@ import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.content.pm.ShortcutInfo
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.PorterDuff
 import android.hardware.display.DisplayManager
 import android.hardware.usb.UsbManager
@@ -300,6 +301,13 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
     private val serviceJob = SupervisorJob()
     private val serviceScope = CoroutineScope(serviceJob + Dispatchers.Main.immediate)
     private var runningTasksJob: Job? = null
+    private var iconPackJob: Job? = null
+    private var avatarLoadJob: Job? = null
+    private var cachedInstalledApps: List<App>? = null
+    private var cachedAvatarUri: String? = null
+    private var cachedAvatarBitmap: Bitmap? = null
+    private var lastAppMenuLarge: Boolean? = null
+    private var lastFavoritesLarge: Boolean? = null
     private val binderReceivedListener = Shizuku.OnBinderReceivedListener { initWrappers() }
     private val binderDeadListener = Shizuku.OnBinderDeadListener { destroyWrappers() }
 
@@ -366,13 +374,37 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                 }
             }
         )
-        if (sharedPreferences.getString("icon_pack", "")!!.isNotEmpty()) {
-            iconPackUtils = IconPackUtils(this)
-        }
+        loadIconPackAsync(sharedPreferences.getString("icon_pack", "")!!)
         //Shizuku stuff
         initWrappers()
         Shizuku.addBinderReceivedListener(binderReceivedListener)
         Shizuku.addBinderDeadListener(binderDeadListener)
+    }
+
+    private fun loadIconPackAsync(iconPackName: String) {
+        iconPackJob?.cancel()
+        if (iconPackName.isEmpty()) {
+            iconPackUtils = null
+            if (viewsInitialized) {
+                updateRunningTasks(true)
+                updateAppMenu(true)
+                loadFavoriteApps(true)
+            }
+            return
+        }
+        iconPackJob = serviceScope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                runCatching { IconPackUtils(this@DockService) }
+                    .onFailure { Log.e(packageName, "IconPackUtils load failed", it) }
+                    .getOrNull()
+            }
+            iconPackUtils = loaded
+            if (viewsInitialized) {
+                updateRunningTasks(true)
+                updateAppMenu(true)
+                loadFavoriteApps(true)
+            }
+        }
     }
 
     private fun destroyWrappers() {
@@ -469,6 +501,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             addAction(Intent.ACTION_PACKAGE_ADDED)
             addAction(Intent.ACTION_PACKAGE_REMOVED)
             addAction(Intent.ACTION_PACKAGE_CHANGED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
             addAction(Intent.ACTION_PACKAGE_FULLY_REMOVED)
             addDataScheme("package")
         }
@@ -483,10 +516,15 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                 } else {
                     AppMetadataCache.invalidateAll()
                 }
+                cachedInstalledApps = null
                 ColorUtils.clearDominantColorCache()
                 PinnedAppsRepository.invalidate()
                 loadPinnedApps()
                 updateRunningTasks()
+                if (appMenuVisible) {
+                    updateAppMenu()
+                    loadFavoriteApps()
+                }
             }
         }, filter)
 
@@ -1023,12 +1061,29 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             val name = sharedPreferences.getString("user_name", "")
             if (name!!.isNotEmpty()) userNameTv.text = name
             val iconUri = sharedPreferences.getString("user_icon_uri", "default")
-            if (iconUri != "default") {
-                val bitmap = Utils.getBitmapFromUri(context, Uri.parse(iconUri))
-                val icon = Utils.getCircularBitmap(bitmap)
-                if (icon != null)
-                    avatarIv.setImageBitmap(icon)
-            } else avatarIv.setImageResource(R.drawable.ic_user)
+            if (iconUri != null && iconUri != "default") {
+                if (iconUri == cachedAvatarUri && cachedAvatarBitmap != null) {
+                    avatarIv.setImageBitmap(cachedAvatarBitmap)
+                } else {
+                    avatarIv.setImageResource(R.drawable.ic_user)
+                    avatarLoadJob?.cancel()
+                    avatarLoadJob = serviceScope.launch {
+                        val icon = withContext(Dispatchers.IO) {
+                            val bitmap = Utils.getBitmapFromUri(context, Uri.parse(iconUri))
+                            Utils.getCircularBitmap(bitmap)
+                        }
+                        if (icon != null) {
+                            cachedAvatarUri = iconUri
+                            cachedAvatarBitmap = icon
+                            if (appMenuVisible) {
+                                avatarIv.setImageBitmap(icon)
+                            }
+                        }
+                    }
+                }
+            } else {
+                avatarIv.setImageResource(R.drawable.ic_user)
+            }
         }
 
         //Work around android showing the ime system ui bar
@@ -1054,8 +1109,15 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         appMenuVisible = false
     }
 
-    private suspend fun fetchInstalledApps(): ArrayList<App> = withContext(Dispatchers.Default) {
-        return@withContext AppUtils.getInstalledApps(context)
+    private suspend fun fetchInstalledApps(forceRefresh: Boolean = false): List<App> {
+        if (!forceRefresh) {
+            cachedInstalledApps?.let { return it }
+        }
+        val fetched = withContext(Dispatchers.Default) {
+            AppUtils.getInstalledApps(context)
+        }
+        cachedInstalledApps = fetched
+        return fetched
     }
 
     private fun updateAppMenu(recreateAdapter: Boolean = false) {
@@ -1069,13 +1131,15 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
 
             val menuFullscreen = sharedPreferences.getBoolean("app_menu_fullscreen", false)
             val phoneLayout = sharedPreferences.getInt("dock_layout", -1) == 0
+            val large = menuFullscreen && !phoneLayout
             val existingAdapter = appsGv.adapter
-            if (existingAdapter is AppAdapter && !recreateAdapter) {
+            if (existingAdapter is AppAdapter && !recreateAdapter && lastAppMenuLarge == large) {
                 existingAdapter.updateApps(apps)
             } else {
+                lastAppMenuLarge = large
                 appsGv.adapter = AppAdapter(
                     context, apps, this@DockService,
-                    menuFullscreen && !phoneLayout, iconPackUtils
+                    large, iconPackUtils
                 )
             }
         }
@@ -1387,18 +1451,21 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             applyTheme()
         else if (preference == "menu_icon_uri")
             updateMenuIcon()
-        else if (preference.startsWith("icon_")) {
+        else if (preference == "user_icon_uri") {
+            cachedAvatarUri = null
+            cachedAvatarBitmap = null
+        } else if (preference.startsWith("icon_")) {
             ColorUtils.clearDominantColorCache()
             AppMetadataCache.invalidateAll()
+            cachedInstalledApps = null
             val iconPack = sharedPreferences.getString("icon_pack", "")!!
-            iconPackUtils = if (iconPack.isNotEmpty()) {
-                IconPackUtils(this)
-            } else
-                null
-
-            updateRunningTasks(true)
-            updateAppMenu(true)
-            loadFavoriteApps()
+            if (preference == "icon_pack" || (iconPack.isNotEmpty() && iconPackUtils == null)) {
+                loadIconPackAsync(iconPack)
+            } else {
+                updateRunningTasks(true)
+                updateAppMenu(true)
+                loadFavoriteApps(true)
+            }
         } else if (preference == "tint_indicators") {
             updateRunningTasks(true)
         } else if (preference == "lock_landscape")
@@ -2054,14 +2121,21 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         appsSeparator.visibility = if (visible) View.VISIBLE else View.GONE
     }
 
-    private fun loadFavoriteApps() {
+    private fun loadFavoriteApps(recreateAdapter: Boolean = false) {
         val apps = AppUtils.getPinnedApps(context, AppUtils.PINNED_LIST)
         hasFavoriteApps = apps.isNotEmpty()
         toggleFavorites(hasFavoriteApps)
         val menuFullscreen = sharedPreferences.getBoolean("app_menu_fullscreen", false)
         val phoneLayout = sharedPreferences.getInt("dock_layout", -1) == 0
-        favoritesGv.adapter =
-            AppAdapter(context, apps, this, menuFullscreen && !phoneLayout, iconPackUtils)
+        val large = menuFullscreen && !phoneLayout
+        val existingAdapter = favoritesGv.adapter
+        if (existingAdapter is AppAdapter && !recreateAdapter && lastFavoritesLarge == large) {
+            existingAdapter.updateApps(apps)
+        } else {
+            lastFavoritesLarge = large
+            favoritesGv.adapter =
+                AppAdapter(context, apps, this, large, iconPackUtils)
+        }
     }
 
     fun takeScreenshot() {
