@@ -6,7 +6,9 @@ import cu.axel.smartdock.INotificationCallback
 import cu.axel.smartdock.INotificationServiceBridge
 import io.mockk.mockk
 import io.mockk.verify
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -34,5 +36,19 @@ class NotificationServiceTest {
 
         verify(exactly = 1) { callback.onNotificationPosted(sbn) }
         verify(exactly = 1) { callback.onNotificationRemoved(sbn) }
+    }
+
+    @Test
+    fun bridgeQueries_returnEmptySafelyBeforeListenerConnected() {
+        val service = Robolectric.buildService(NotificationService::class.java)
+            .create()
+            .get()
+
+        val bridge = INotificationServiceBridge.Stub.asInterface(
+            service.onBind(Intent(ACTION_BIND_NOTIFICATION_SERVICE))
+        )
+
+        assertTrue(bridge.notifications.isEmpty())
+        assertEquals(0, bridge.notificationCount)
     }
 }

@@ -23,33 +23,24 @@ class BatteryStatsReceiver(
     }
 
     override fun onReceive(context: Context, intent: Intent) {
-        level = intent.extras!!.getInt("level")
+        level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, level)
         if (showLevel)
             batteryBtn.text = "$level%"
-        update(intent.extras!!.getInt("plugged") == 0)
-
+        val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+        update(plugged)
     }
 
     private fun update(isPlugged: Boolean) {
-        if (isPlugged)
-            batteryBtn.setCompoundDrawablesWithIntrinsicBounds(
-                AppCompatResources.getDrawable(
-                    context,
-                    Utils.getBatteryDrawable(level, false)
-                ), null, null, null
-            )
-        else {
-            batteryBtn.setCompoundDrawablesWithIntrinsicBounds(
-                AppCompatResources.getDrawable(
-                    context,
-                    Utils.getBatteryDrawable(level, true)
-                ), null, null, null
-            )
-            if (level == 100) {
-                if (Utils.shouldPlayChargeComplete)
-                    DeviceUtils.playEventSound(context, "charge_complete_sound")
-                Utils.shouldPlayChargeComplete = false
-            }
+        batteryBtn.setCompoundDrawablesWithIntrinsicBounds(
+            AppCompatResources.getDrawable(
+                context,
+                Utils.getBatteryDrawable(level, isPlugged)
+            ), null, null, null
+        )
+        if (isPlugged && level == 100) {
+            if (Utils.shouldPlayChargeComplete)
+                DeviceUtils.playEventSound(context, "charge_complete_sound")
+            Utils.shouldPlayChargeComplete = false
         }
     }
 }

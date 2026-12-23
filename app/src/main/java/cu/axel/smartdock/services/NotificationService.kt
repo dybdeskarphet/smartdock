@@ -43,18 +43,16 @@ class NotificationService : NotificationListenerService() {
     }
 
     private val binder = object : INotificationServiceBridge.Stub() {
-        override fun getNotifications(): List<StatusBarNotification?>? {
-            return activeNotifications.toList()
+        override fun getNotifications(): List<StatusBarNotification?> {
+            return runCatching { activeNotifications?.toList() }.getOrNull() ?: emptyList()
         }
 
         override fun getNotificationCount(): Int {
             var count = 0
-            var cancelableCount = 0
-            val notifications = activeNotifications
+            val notifications = runCatching { activeNotifications }.getOrNull() ?: return 0
             for (notification in notifications) {
                 if (notification != null && notification.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0) {
                     count++
-                    if (notification.isClearable) cancelableCount++
                 }
             }
             return count
