@@ -18,13 +18,16 @@ object AppMetadataCache {
         return label
     }
 
+    private fun isolateDrawable(source: Drawable): Drawable =
+        source.constantState?.newDrawable()?.mutate() ?: source.mutate()
+
     @Synchronized
     fun getActivityIcon(pm: PackageManager, component: ComponentName): Drawable {
         val key = "act:${component.packageName}/${component.className}"
-        iconCache.get(key)?.let { return it }
+        iconCache.get(key)?.let { return isolateDrawable(it) }
         val icon = pm.getActivityIcon(component)
         iconCache.put(key, icon)
-        return icon
+        return isolateDrawable(icon)
     }
 
     @Synchronized
@@ -40,10 +43,10 @@ object AppMetadataCache {
     @Synchronized
     fun getApplicationIcon(pm: PackageManager, packageName: String): Drawable {
         val key = "pkg:$packageName"
-        iconCache.get(key)?.let { return it }
+        iconCache.get(key)?.let { return isolateDrawable(it) }
         val icon = pm.getApplicationIcon(packageName)
         iconCache.put(key, icon)
-        return icon
+        return isolateDrawable(icon)
     }
 
     @Synchronized

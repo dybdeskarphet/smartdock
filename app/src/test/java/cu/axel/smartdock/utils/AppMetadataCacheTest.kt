@@ -10,6 +10,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -44,16 +45,25 @@ class AppMetadataCacheTest {
         every { pm.getApplicationLabel(appInfoA) } returns "App A"
         every { pm.getApplicationIcon("com.example.a") } returns iconA
 
-        // Repeated calls hit cache
+        // Repeated calls hit cache and return isolated mutated drawable instances
         assertEquals("App A", AppMetadataCache.getActivityLabel(pm, compA))
         assertEquals("App A", AppMetadataCache.getActivityLabel(pm, compA))
-        assertEquals(iconA, AppMetadataCache.getActivityIcon(pm, compA))
-        assertEquals(iconA, AppMetadataCache.getActivityIcon(pm, compA))
+        val actIcon1 = AppMetadataCache.getActivityIcon(pm, compA) as ColorDrawable
+        val actIcon2 = AppMetadataCache.getActivityIcon(pm, compA) as ColorDrawable
+        assertEquals(Color.RED, actIcon1.color)
+        assertEquals(Color.RED, actIcon2.color)
+        assertNotSame(actIcon1, actIcon2)
+        actIcon1.alpha = 64
+        assertEquals(255, actIcon2.alpha)
+
         assertEquals("App B", AppMetadataCache.getActivityLabel(pm, compB))
         assertEquals("App A", AppMetadataCache.getApplicationLabel(pm, "com.example.a"))
         assertEquals("App A", AppMetadataCache.getApplicationLabel(pm, "com.example.a"))
-        assertEquals(iconA, AppMetadataCache.getApplicationIcon(pm, "com.example.a"))
-        assertEquals(iconA, AppMetadataCache.getApplicationIcon(pm, "com.example.a"))
+        val appIcon1 = AppMetadataCache.getApplicationIcon(pm, "com.example.a") as ColorDrawable
+        val appIcon2 = AppMetadataCache.getApplicationIcon(pm, "com.example.a") as ColorDrawable
+        assertEquals(Color.RED, appIcon1.color)
+        assertEquals(Color.RED, appIcon2.color)
+        assertNotSame(appIcon1, appIcon2)
 
         verify(exactly = 1) { pm.getActivityInfo(compA, 0) }
         verify(exactly = 1) { pm.getActivityIcon(compA) }

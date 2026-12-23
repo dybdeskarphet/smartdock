@@ -31,6 +31,7 @@ object AppUtils {
     const val PINNED_LIST = "pinned.lst"
     const val DOCK_PINNED_LIST = "dock_pinned.lst"
     const val DESKTOP_LIST = "desktop.lst"
+    @Volatile
     var currentApp = ""
     fun getInstalledPackages(context: Context): List<App> {
         val apps = ArrayList<App>()
