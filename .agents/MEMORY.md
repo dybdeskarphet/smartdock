@@ -10,6 +10,8 @@
 ## 2. Architecture Notes
 - Single `:app` module, XML views, 1-table SQLite DB (`DBHelper`) for per-app launch modes.
 - `utils/PinnedAppsRepository.kt`: Cached, deduplicating repository backing `pinned.lst`, `dock_pinned.lst`, and `desktop.lst` (`AppUtils` delegates to it).
+- `utils/PinnedShortcutsRepository.kt` + `activities/PinShortcutActivity.kt`: Accepts `ACTION_CONFIRM_PIN_SHORTCUT` ("Add to Home screen") requests, stores shortcut metadata + cached fallback icons, and merges live `LauncherApps` pinned shortcuts into both `LauncherActivity` desktop and `DockService` App Menu.
+- `utils/BackupManager.kt`: Complete JSON v2 backup/restore covering `SharedPreferences` (including `Set<String>`), pinned lists, `DBHelper` launch modes, and desktop shortcuts (with legacy `.sdp` fallback), plus persistable SAF URI linking and debounced background auto-sync on changes.
 - `utils/AppMetadataCache.kt`: Bounded 128-entry `LruCache` for activity/app icons & labels, invalidated per-package or globally on package broadcasts and icon pack changes.
 - `services/KeyboardShortcutHandler.kt`: Decoupled, unit-testable router for Alt/Alt+Shift/direct keyboard shortcuts (`Alt+Tab`/`Alt+Shift+Tab`, `Alt+F4`, `Alt+1..9`, `Esc` overlay dismissal, tiling/display moves) delegated from `DockService.onKeyEvent`.
 - `services/DockService.kt`: `AccessibilityService` owning dock overlay, app menu, QS/notifications panel, power menu, hot corners, Shizuku wrappers, off-main-thread task polling & async icon pack/avatar loading, compact `36dp..70dp` dock scaling (`computeDockSizeMetrics`), tray scroll-wheel volume adjustment, and managed broadcasts/coroutines (`serviceJob`/`serviceScope`, `registeredReceivers`, `viewsInitialized`, `safeRemoveView`).
@@ -37,6 +39,7 @@
 - **2026-12-23:** Completed Waves 1–5 audit fixes & refactors (`assembleDebug` passing, live-verified on Tab S10 FE `SM-X520`).
 - **2026-12-23:** Caught and fixed live lockscreen dock disappearance bug (`ACTION_USER_PRESENT` + `dockLayout` sync).
 - **2026-12-23:** Completed Wave 6 UI polish & notification UX and Phases 1–6 of the Efficiency & Laptop-Workstation Roadmap (**43/43 tests passing** across 18 suites, installed on Tab S10 FE).
+- **2026-12-23:** Added user-requested QoL features: desktop status bar visibility toggle (`hide_status_bar`), Set as default home screen chooser (`RoleManager.ROLE_HOME`), Restart UI / Dock button (`ACTION_RESTART_UI`), pinned home screen shortcuts (`PinShortcutActivity` + `PinnedShortcutsRepository` on desktop & App Menu), and complete JSON v2 backup/restore with debounced SAF auto-sync (**49/49 tests passing** across 20 suites, verified live on Tab S10 FE).
 
 ## 5. Active TODO & Next Candidates
 - [ ] Optional further decomposition of `DockService.kt` (`QuickSettingsController`, `AppMenuController`, `ContextMenuController`) only as we add features in those areas.
