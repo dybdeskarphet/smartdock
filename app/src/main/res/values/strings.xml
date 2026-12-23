@@ -337,4 +337,12 @@
     <string name="donate_message">If you find this project useful or it has helped you in any way, consider showing your appreciation and supporting its ongoing development.</string>
     <string name="dock_elements_portrait">Dock elements(portrait)</string>
     <string name="dock_elements_landscape">Dock elements(landscape)</string>
+    <string name="hide_status_bar_title">Hide status bar</string>
+    <string name="hide_status_bar_summary">Hide the system status bar on the desktop</string>
+    <string name="set_default_home_title">Set as default home screen</string>
+    <string name="set_default_home_summary">Choose Smart Dock as your default launcher</string>
+    <string name="set_default_home_active">Smart Dock is currently the default home screen</string>
+    <string name="restart_ui_title">Restart UI / Dock</string>
+    <string name="restart_ui_summary">Reload the dock, theme, and overlays without rebooting</string>
+    <string name="restarting_dock">Restarting Smart Dock…</string>
 </resources>

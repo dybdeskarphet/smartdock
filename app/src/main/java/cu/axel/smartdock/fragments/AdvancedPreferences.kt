@@ -9,6 +9,7 @@ import android.text.InputType
 import android.view.LayoutInflater
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
+import android.widget.Toast
 import androidx.core.content.edit
 import androidx.preference.EditTextPreference
 import androidx.preference.Preference
@@ -17,7 +18,9 @@ import androidx.preference.SwitchPreferenceCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.slider.LabelFormatter
 import cu.axel.smartdock.R
+import cu.axel.smartdock.activities.LAUNCHER_ACTION
 import cu.axel.smartdock.preferences.SliderPreference
+import cu.axel.smartdock.services.ACTION_RESTART_UI
 import cu.axel.smartdock.utils.DeviceUtils
 import cu.axel.smartdock.utils.Utils
 
@@ -29,6 +32,17 @@ class AdvancedPreferences : PreferenceFragmentCompat() {
     override fun onCreatePreferences(arg0: Bundle?, arg1: String?) {
         setPreferencesFromResource(R.xml.preferences_advanced, arg1)
         var hasWriteSettingsPermission = DeviceUtils.hasWriteSettingsPermission(requireContext())
+
+        findPreference<Preference>("restart_ui")?.setOnPreferenceClickListener {
+            val ctx = requireContext()
+            ctx.sendBroadcast(
+                Intent(LAUNCHER_ACTION)
+                    .setPackage(ctx.packageName)
+                    .putExtra("action", ACTION_RESTART_UI)
+            )
+            Toast.makeText(ctx, R.string.restarting_dock, Toast.LENGTH_SHORT).show()
+            true
+        }
 
         findPreference<Preference>("soft_reboot")!!.setOnPreferenceClickListener {
             DeviceUtils.softReboot()

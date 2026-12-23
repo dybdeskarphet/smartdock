@@ -25,6 +25,11 @@
         android:key="icon_pack"
         android:title="@string/icon_pack" />
 
+    <Preference
+        android:key="restart_ui"
+        android:summary="@string/restart_ui_summary"
+        android:title="@string/restart_ui_title" />
+
     <PreferenceCategory
         android:enabled="false"
         android:key="secure_category"

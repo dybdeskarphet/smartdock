@@ -1,7 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+    <Preference
+        android:key="set_default_home"
+        android:summary="@string/set_default_home_summary"
+        android:title="@string/set_default_home_title" />
+    <SwitchPreferenceCompat
+        android:defaultValue="false"
+        android:key="hide_status_bar"
+        android:summary="@string/hide_status_bar_summary"
+        android:title="@string/hide_status_bar_title" />
     <SwitchPreferenceCompat
         android:key="show_notes"
         android:title="@string/show_notes_title"
-		android:defaultValue="false" />
+        android:defaultValue="false" />
 </PreferenceScreen>

@@ -24,6 +24,9 @@ import androidx.activity.OnBackPressedDispatcher
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -143,6 +146,26 @@ open class LauncherActivity : AppCompatActivity(), OnAppClickListener,
 
             }
         })
+        applyStatusBarVisibility()
+    }
+
+    internal fun applyStatusBarVisibility() {
+        val hideStatusBar = sharedPreferences.getBoolean("hide_status_bar", false)
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        if (hideStatusBar) {
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.statusBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.statusBars())
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && ::sharedPreferences.isInitialized) {
+            applyStatusBarVisibility()
+        }
     }
 
     fun loadDesktopApps() {
@@ -171,6 +194,7 @@ open class LauncherActivity : AppCompatActivity(), OnAppClickListener,
         } else
             notesEt.visibility = View.GONE
 
+        applyStatusBarVisibility()
         appsGv.requestFocus()
     }
 
@@ -395,6 +419,8 @@ open class LauncherActivity : AppCompatActivity(), OnAppClickListener,
                 IconPackUtils(this)
             } else
                 null
+        } else if (preference == "hide_status_bar") {
+            applyStatusBarVisibility()
         }
     }
 }
