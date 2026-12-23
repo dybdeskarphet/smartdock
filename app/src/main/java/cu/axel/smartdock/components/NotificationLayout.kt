@@ -157,13 +157,19 @@ class NotificationLayout(
                     listener.onNotificationCancel(sbn.key)
                 true
             }
-            notificationLayout.animate().alpha(1f).setDuration(300)
-                .setInterpolator(AccelerateDecelerateInterpolator())
-                .setListener(object : AnimatorListenerAdapter() {
-                    override fun onAnimationStart(animation: Animator) {
-                        notificationLayout.visibility = View.VISIBLE
-                    }
-                })
+            if (DeviceUtils.areAnimationsEnabled(context)) {
+                notificationLayout.animate().alpha(1f).setDuration(300)
+                    .setInterpolator(AccelerateDecelerateInterpolator())
+                    .setListener(object : AnimatorListenerAdapter() {
+                        override fun onAnimationStart(animation: Animator) {
+                            notificationLayout.visibility = View.VISIBLE
+                        }
+                    })
+            } else {
+                notificationLayout.animate().cancel()
+                notificationLayout.alpha = 1f
+                notificationLayout.visibility = View.VISIBLE
+            }
             if (sharedPreferences.getBoolean(
                     "enable_notification_sound",
                     false
@@ -218,13 +224,19 @@ class NotificationLayout(
     private fun hideNotification() {
         handler.removeCallbacksAndMessages(null)
         handler.postDelayed({
-            notificationLayout.animate().alpha(0f).setDuration(300)
-                .setInterpolator(AccelerateDecelerateInterpolator())
-                .setListener(object : AnimatorListenerAdapter() {
-                    override fun onAnimationEnd(animation: Animator) {
-                        notificationLayout.visibility = View.GONE
-                    }
-                })
+            if (DeviceUtils.areAnimationsEnabled(context)) {
+                notificationLayout.animate().alpha(0f).setDuration(300)
+                    .setInterpolator(AccelerateDecelerateInterpolator())
+                    .setListener(object : AnimatorListenerAdapter() {
+                        override fun onAnimationEnd(animation: Animator) {
+                            notificationLayout.visibility = View.GONE
+                        }
+                    })
+            } else {
+                notificationLayout.animate().cancel()
+                notificationLayout.alpha = 0f
+                notificationLayout.visibility = View.GONE
+            }
         }, sharedPreferences.getString("notification_display_time", "5")!!.toInt() * 1000L)
     }
 

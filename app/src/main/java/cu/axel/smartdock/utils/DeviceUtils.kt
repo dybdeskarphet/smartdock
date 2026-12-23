@@ -386,4 +386,16 @@ object DeviceUtils {
     fun getSettingsOverlaysAllowed(context: Context): Boolean {
         return getSecureSetting(context, SETTING_OVERLAYS, "0") == "1"
     }
+
+    fun areAnimationsEnabled(context: Context): Boolean {
+        return try {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) > 0f
+        } catch (_: Exception) {
+            true
+        }
+    }
 }

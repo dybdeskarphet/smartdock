@@ -160,6 +160,14 @@ internal const val ACTION_SNAP_RIGHT = "snap_right"
 internal const val ACTION_CLOSE = "close"
 internal const val ACTION_BACK = "back"
 
+internal fun computeAccessibilityEventTypes(customToastsEnabled: Boolean): Int {
+    var types = AccessibilityEvent.TYPE_WINDOWS_CHANGED
+    if (customToastsEnabled) {
+        types = types or AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED
+    }
+    return types
+}
+
 internal fun dockActionToResizeMode(actionId: String): String? = when (actionId) {
     ACTION_RESIZE_STANDARD -> "standard"
     ACTION_RESIZE_MAXIMIZED -> "maximized"
@@ -405,6 +413,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         maxApps = sharedPreferences.getString("max_running_apps", "10")!!.toInt()
         maxAppsLandscape = sharedPreferences.getString("max_running_apps_landscape", "10")!!.toInt()
         preferSecondaryDisplay = sharedPreferences.getBoolean("prefer_last_display", false)
+        syncAccessibilityEventTypes()
         createViews()
 
         //Listen for launcher messages
@@ -727,6 +736,17 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         if (isPinned) unpinDock() else pinDock()
     }
 
+    private fun syncAccessibilityEventTypes() {
+        val info = serviceInfo ?: return
+        val desired = computeAccessibilityEventTypes(
+            sharedPreferences.getBoolean("custom_toasts", false)
+        )
+        if (info.eventTypes != desired) {
+            info.eventTypes = desired
+            serviceInfo = info
+        }
+    }
+
     private fun showDock() {
         val unlocked = !keyguardManager.isKeyguardLocked
         dock?.isVisible = unlocked
@@ -743,9 +763,12 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
 
         dockHandler.removeCallbacksAndMessages(null)
         updateRunningTasks()
-        val anim = AnimationUtils.loadAnimation(context, R.anim.slide_up)
+        dockLayout.clearAnimation()
         dockLayout.visibility = View.VISIBLE
-        dockLayout.startAnimation(anim)
+        if (DeviceUtils.areAnimationsEnabled(context)) {
+            val anim = AnimationUtils.loadAnimation(context, R.anim.slide_up)
+            dockLayout.startAnimation(anim)
+        }
     }
 
     fun pinDock() {
@@ -762,33 +785,42 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             hideDock(500)
     }
 
+    private fun finishHideDock() {
+        dockLayout.visibility = View.GONE
+        val activationMethod =
+            sharedPreferences.getString("activation_method", "swipe")!!
+        if (activationMethod == "swipe") {
+            val height =
+                sharedPreferences.getString("dock_activation_area", "10")!!.toInt()
+            dockLayoutParams.height = Utils.dpToPx(context, height)
+            windowManager.updateViewLayout(dock, dockLayoutParams)
+        } else {
+            dock?.visibility = View.GONE
+            dockHandle?.visibility = View.VISIBLE
+        }
+        if (sharedPreferences.getBoolean("first_hide", true))
+            showFirstDockHideDialog(activationMethod)
+    }
+
     private fun hideDock(delay: Int) {
         dockHandler.removeCallbacksAndMessages(null)
         dockHandler.postDelayed({
             if (!isPinned) {
-                val animation = AnimationUtils.loadAnimation(context, R.anim.slide_down)
-                animation.setAnimationListener(object : Animation.AnimationListener {
-                    override fun onAnimationStart(p1: Animation) {}
-                    override fun onAnimationEnd(p1: Animation) {
-                        dockLayout.visibility = View.GONE
-                        val activationMethod =
-                            sharedPreferences.getString("activation_method", "swipe")!!
-                        if (activationMethod == "swipe") {
-                            val height =
-                                sharedPreferences.getString("dock_activation_area", "10")!!.toInt()
-                            dockLayoutParams.height = Utils.dpToPx(context, height)
-                            windowManager.updateViewLayout(dock, dockLayoutParams)
-                        } else {
-                            dock!!.visibility = View.GONE
-                            dockHandle!!.visibility = View.VISIBLE
+                if (DeviceUtils.areAnimationsEnabled(context)) {
+                    val animation = AnimationUtils.loadAnimation(context, R.anim.slide_down)
+                    animation.setAnimationListener(object : Animation.AnimationListener {
+                        override fun onAnimationStart(p1: Animation) {}
+                        override fun onAnimationEnd(p1: Animation) {
+                            finishHideDock()
                         }
-                        if (sharedPreferences.getBoolean("first_hide", true))
-                            showFirstDockHideDialog(activationMethod)
-                    }
 
-                    override fun onAnimationRepeat(p1: Animation) {}
-                })
-                dockLayout.startAnimation(animation)
+                        override fun onAnimationRepeat(p1: Animation) {}
+                    })
+                    dockLayout.startAnimation(animation)
+                } else {
+                    dockLayout.clearAnimation()
+                    finishHideDock()
+                }
             }
         }, delay.toLong())
     }
@@ -1391,6 +1423,8 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             preferSecondaryDisplay = sharedPreferences.getBoolean("prefer_last_display", false)
             if (DeviceUtils.getDisplays(this).size > 1)
                 restartUI()
+        } else if (preference == "custom_toasts") {
+            syncAccessibilityEventTypes()
         }
     }
 
