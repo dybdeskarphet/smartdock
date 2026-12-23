@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
+import android.util.Log
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.preference.PreferenceManager
@@ -18,6 +19,7 @@ import cu.axel.smartdock.services.DOCK_SERVICE_ACTION
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.io.FileOutputStream
 import java.io.InputStreamReader
 import java.util.concurrent.Executors
 
@@ -146,13 +148,21 @@ object BackupManager {
 
     private fun restoreJsonV2(context: Context, jsonText: String): Boolean {
         val root = JSONObject(jsonText)
+        val hasKnownSection = root.has("preferences") ||
+            root.has("pinned_lists") ||
+            root.has("launch_modes") ||
+            root.has("desktop_shortcuts")
+        if (!hasKnownSection) return false
+
         val prefs = PreferenceManager.getDefaultSharedPreferences(context)
         val savedSyncUri = prefs.getString(PREF_SYNC_URI, null)
         val savedSyncEnabled = prefs.getBoolean(PREF_SYNC_ENABLED, false)
+        val savedLaunchCount = prefs.getInt("launch_count", 0)
 
         val prefsObj = root.optJSONObject("preferences")
         if (prefsObj != null) {
             prefs.edit(commit = true) {
+                clear()
                 val keys = prefsObj.keys()
                 while (keys.hasNext()) {
                     val key = keys.next()
@@ -178,6 +188,7 @@ object BackupManager {
                 }
                 if (savedSyncUri != null) putString(PREF_SYNC_URI, savedSyncUri)
                 putBoolean(PREF_SYNC_ENABLED, savedSyncEnabled)
+                putInt("launch_count", savedLaunchCount)
             }
         }
 
@@ -225,6 +236,7 @@ object BackupManager {
 
     private fun restoreLegacyLines(context: Context, text: String): Boolean {
         val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        var parsedCount = 0
         prefs.edit(commit = true) {
             text.lineSequence().forEach { line ->
                 if (line.isBlank()) return@forEach
@@ -235,14 +247,23 @@ object BackupManager {
                     val value = contents[2]
                     if (key in INTERNAL_EXCLUDED_KEYS) return@forEach
                     when (type) {
-                        "boolean" -> putBoolean(key, value.toBoolean())
-                        "integer" -> value.toIntOrNull()?.let { putInt(key, it) }
-                        else -> putString(key, value)
+                        "boolean" -> {
+                            putBoolean(key, value.toBoolean())
+                            parsedCount++
+                        }
+                        "integer" -> value.toIntOrNull()?.let {
+                            putInt(key, it)
+                            parsedCount++
+                        }
+                        "string" -> {
+                            putString(key, value)
+                            parsedCount++
+                        }
                     }
                 }
             }
         }
-        return true
+        return parsedCount > 0
     }
 
     private fun notifyRestored(context: Context) {
@@ -265,17 +286,29 @@ object BackupManager {
     }
 
     fun writeBackupToUri(context: Context, uri: Uri): Boolean {
-        val content = serializeBackup(context)
+        val bytes = serializeBackup(context).toByteArray(Charsets.UTF_8)
         return try {
-            val stream = runCatching {
+            val wtStream = runCatching {
                 context.contentResolver.openOutputStream(uri, "wt")
-            }.getOrNull() ?: context.contentResolver.openOutputStream(uri)
-            stream?.use { out ->
-                out.write(content.toByteArray(Charsets.UTF_8))
-                out.flush()
-                true
-            } ?: false
-        } catch (_: Exception) {
+            }.getOrNull()
+            if (wtStream != null) {
+                wtStream.use { out ->
+                    out.write(bytes)
+                    out.flush()
+                }
+                return true
+            }
+            val pfd = context.contentResolver.openFileDescriptor(uri, "rw") ?: return false
+            pfd.use { descriptor ->
+                FileOutputStream(descriptor.fileDescriptor).use { out ->
+                    out.channel.truncate(0L)
+                    out.write(bytes)
+                    out.flush()
+                }
+            }
+            true
+        } catch (e: Exception) {
+            Log.w("BackupManager", "Failed to write backup to $uri", e)
             false
         }
     }
@@ -286,7 +319,8 @@ object BackupManager {
                 BufferedReader(InputStreamReader(input, Charsets.UTF_8)).readText()
             } ?: return false
             deserializeAndRestore(context, content)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w("BackupManager", "Failed to read backup from $uri", e)
             false
         }
     }

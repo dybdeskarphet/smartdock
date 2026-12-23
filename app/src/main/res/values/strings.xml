@@ -355,4 +355,6 @@
     <string name="backup_sync_summary_unlinked">Automatically update your backup file whenever settings change</string>
     <string name="backup_sync_summary_active">Auto-syncing changes to: %1$s</string>
     <string name="backup_sync_summary_paused">Paused (linked file: %1$s)</string>
+    <string name="backup_failed">Failed to save backup file</string>
+    <string name="restore_failed">Invalid or unreadable backup file</string>
 </resources>

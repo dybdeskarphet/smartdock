@@ -163,12 +163,16 @@ object Utils {
     fun backupPreferences(context: Context, backupUri: Uri) {
         if (BackupManager.writeBackupToUri(context, backupUri)) {
             Toast.makeText(context, R.string.preferences_saved, Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(context, R.string.backup_failed, Toast.LENGTH_SHORT).show()
         }
     }
 
     fun restorePreferences(context: Context, restoreUri: Uri) {
         if (BackupManager.readAndRestoreFromUri(context, restoreUri)) {
             Toast.makeText(context, R.string.preferences_restored, Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(context, R.string.restore_failed, Toast.LENGTH_SHORT).show()
         }
     }
 

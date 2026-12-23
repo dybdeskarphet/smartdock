@@ -250,17 +250,25 @@ class AdvancedPreferences : PreferenceFragmentCompat() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, intent: Intent?) {
         if (resultCode == Activity.RESULT_OK) {
             val data = intent?.data ?: return
-            val ctx = requireContext()
+            val ctx = context ?: return
             if (requestCode == SAVE_REQUEST_CODE) {
-                BackupManager.linkSyncFile(ctx, data, enableAutoSync = true)
-                Utils.backupPreferences(ctx, data)
-                backupSyncSwitch?.isChecked = true
-                updateBackupSyncSummary(enabledOverride = true)
+                if (BackupManager.writeBackupToUri(ctx, data)) {
+                    BackupManager.linkSyncFile(ctx, data, enableAutoSync = true)
+                    backupSyncSwitch?.isChecked = true
+                    updateBackupSyncSummary(enabledOverride = true)
+                    Toast.makeText(ctx, R.string.preferences_saved, Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(ctx, R.string.backup_failed, Toast.LENGTH_SHORT).show()
+                }
             } else if (requestCode == OPEN_REQUEST_CODE) {
-                BackupManager.linkSyncFile(ctx, data, enableAutoSync = true)
-                Utils.restorePreferences(ctx, data)
-                backupSyncSwitch?.isChecked = true
-                updateBackupSyncSummary(enabledOverride = true)
+                if (BackupManager.readAndRestoreFromUri(ctx, data)) {
+                    BackupManager.linkSyncFile(ctx, data, enableAutoSync = true)
+                    backupSyncSwitch?.isChecked = true
+                    updateBackupSyncSummary(enabledOverride = true)
+                    Toast.makeText(ctx, R.string.preferences_restored, Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(ctx, R.string.restore_failed, Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }

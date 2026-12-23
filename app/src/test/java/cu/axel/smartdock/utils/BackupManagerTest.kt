@@ -132,4 +132,37 @@ class BackupManagerTest {
         prefs.edit(commit = true) { putBoolean(BackupManager.PREF_SYNC_ENABLED, false) }
         assertFalse(BackupManager.syncNow(context))
     }
+
+    @Test
+    fun deserializeAndRestore_rejectsInvalidFilesAndClearsStalePreferencesOnV2() {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        prefs.edit(commit = true) {
+            putString(BackupManager.PREF_SYNC_URI, "content://example/backup.sdp")
+            putBoolean(BackupManager.PREF_SYNC_ENABLED, true)
+            putInt("launch_count", 5)
+            putString("stale_key", "should_be_cleared")
+            putString("kept_key", "old")
+        }
+
+        // Unrelated JSON and garbage text must fail without wiping preferences
+        assertFalse(BackupManager.deserializeAndRestore(context, """{"unrelated": true}"""))
+        assertFalse(BackupManager.deserializeAndRestore(context, "not a backup file"))
+        assertEquals("should_be_cleared", prefs.getString("stale_key", null))
+
+        // Valid v2 backup clears stale_key while preserving sync URI/enabled and launch_count
+        val validV2 = """
+            {
+              "version": 2,
+              "preferences": {
+                "kept_key": { "type": "string", "value": "restored" }
+              }
+            }
+        """.trimIndent()
+        assertTrue(BackupManager.deserializeAndRestore(context, validV2))
+        assertEquals("restored", prefs.getString("kept_key", null))
+        assertFalse(prefs.contains("stale_key"))
+        assertEquals("content://example/backup.sdp", prefs.getString(BackupManager.PREF_SYNC_URI, null))
+        assertTrue(prefs.getBoolean(BackupManager.PREF_SYNC_ENABLED, false))
+        assertEquals(5, prefs.getInt("launch_count", -1))
+    }
 }
