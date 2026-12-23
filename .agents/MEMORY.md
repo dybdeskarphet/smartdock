@@ -22,11 +22,13 @@
 - [x] **Wave 3 (Lifecycle/Threading/Leaks):** Guarded `onConfigurationChanged`/`onSharedPreferenceChanged` before `viewsInitialized`, posted AIDL notification callbacks to `dockHandler`, tracked/unregistered all receivers, Shizuku listeners, network callback, and guarded `unbindService`, managed `serviceScope`, `safeRemoveView`, hardened Shizuku wrappers.
 - [x] **Wave 4 (Perf/Deduplication/Build):** Bounded `LruCache` for dominant icon colors in `ColorUtils`, `DiffUtil` in `DockAppAdapter`, shared `NotificationActionRenderer`, removed `jcenter()`.
 - [x] **Wave 5 (Remaining Bugs & Key Extractions):** Fixed QS brightness slider (`max = 255`, `fromUser`, dialog on drag start), fixed QS `lock_landscape` default mismatch, fixed double-scaled `dpToPx(measuredHeight / 2)` context menu offset in `DockService` and `LauncherActivity`, fixed `AppAdapter` 1-char highlight stickiness & empty-query span allocation, avoided per-keystroke disk/IPC in app search + safe adapter cast, read `EXTRA_TITLE` as `CharSequence` + null-guarded `smallIcon`, removed `MainActivity` Shizuku listener leak, fixed `IconPackUtils` `<iconback img="..."/>` parsing, extracted `PinnedAppsRepository` and `KeyboardShortcutHandler`.
+- [x] **Wave 6 (UI Polish & Notification UX):** Synced initial notification badge count on `NotificationService` bind, disabled/dimmed `cancel_all_n_btn` when 0 notifications are clearable + added empty state (`no_notifications`), properly hid/cleared non-clearable `X` buttons in `NotificationAdapter`, added `requestLayout()` on `DockAppAdapter` active indicator width changes, clamped centered `tasksGv` width between `nav_panel` and `system_tray`, made App Menu / QS / Power Menu mutually exclusive + improved outside-tap dismiss, clamped context/task popups to display bounds, centered Power Menu + unified 65dp buttons, fixed squished `task_count_badge`, switched `apps_menu` `RecyclerView` to `0dp` weight height.
 
 ## 4. Decisions & Log
 - **2026-12-23:** Set up Nix devShell (`flake.nix`) + JVM/Robolectric/MockK test harness (`app/src/test/`).
-- **2026-12-23:** Completed Waves 1–5 audit fixes & refactors (**27/27 tests passing** across 14 suites, `assembleDebug` passing, live-verified on Tab S10 FE `SM-X520`).
-- **2026-12-23:** Caught and fixed live lockscreen dock disappearance bug (`DockService` started while locked left `dock` `GONE` while `dockLayout` was `VISIBLE`, breaking `pinDock()` and lacking an `ACTION_USER_PRESENT` listener; now **28/28 tests passing**).
+- **2026-12-23:** Completed Waves 1–5 audit fixes & refactors (`assembleDebug` passing, live-verified on Tab S10 FE `SM-X520`).
+- **2026-12-23:** Caught and fixed live lockscreen dock disappearance bug (`ACTION_USER_PRESENT` + `dockLayout` sync).
+- **2026-12-23:** Completed Wave 6 UI polish & notification UX (**31/31 tests passing** across 16 suites, installed on Tab S10 FE).
 
 ## 5. Active TODO & Next Candidates
 - [ ] Optional further decomposition of `DockService.kt` (`QuickSettingsController`, `AppMenuController`, `ContextMenuController`) only as we add features in those areas.
