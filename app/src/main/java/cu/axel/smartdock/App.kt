@@ -4,15 +4,25 @@ import android.app.AlarmManager
 import android.app.Application
 import android.app.PendingIntent
 import android.content.Intent
+import android.content.SharedPreferences
+import android.os.Process
+import androidx.preference.PreferenceManager
 import com.google.android.material.color.DynamicColors
 import cu.axel.smartdock.activities.DebugActivity
+import cu.axel.smartdock.utils.BackupManager
 import kotlin.system.exitProcess
-import android.os.Process
 
 class App : Application() {
     private lateinit var uncaughtExceptionHandler: Thread.UncaughtExceptionHandler
+    private val backupSyncListener =
+        SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            BackupManager.scheduleAutoSync(applicationContext, key)
+        }
+
     override fun onCreate() {
         DynamicColors.applyToActivitiesIfAvailable(this)
+        PreferenceManager.getDefaultSharedPreferences(this)
+            .registerOnSharedPreferenceChangeListener(backupSyncListener)
         uncaughtExceptionHandler = Thread.getDefaultUncaughtExceptionHandler()!!
         Thread.setDefaultUncaughtExceptionHandler { thread, exception ->
             val report = StringBuilder("Exception: $exception\n")

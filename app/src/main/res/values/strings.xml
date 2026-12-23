@@ -349,4 +349,10 @@
     <string name="add_shortcut_to_desktop_message">Add \"%1$s\" to the Smart Dock desktop?</string>
     <string name="add">Add</string>
     <string name="shortcut_added_to_desktop">Added \"%1$s\" to desktop</string>
+    <string name="backup_preferences_summary">Save settings, pinned apps, launch modes, and shortcuts, and link for auto-sync</string>
+    <string name="restore_preferences_summary">Restore a full backup file and link it for auto-sync</string>
+    <string name="backup_sync_title">Auto-sync backup file</string>
+    <string name="backup_sync_summary_unlinked">Automatically update your backup file whenever settings change</string>
+    <string name="backup_sync_summary_active">Auto-syncing changes to: %1$s</string>
+    <string name="backup_sync_summary_paused">Paused (linked file: %1$s)</string>
 </resources>

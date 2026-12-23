@@ -161,56 +161,14 @@ object Utils {
     }
 
     fun backupPreferences(context: Context, backupUri: Uri) {
-        val allPrefs = PreferenceManager.getDefaultSharedPreferences(context).all
-        val stringBuilder = StringBuilder()
-        for ((key, value) in allPrefs) {
-            if (value == null || value is Set<*> || value.toString().contains("://")) continue
-            val type = when (value) {
-                is Boolean -> "boolean"
-                is Int -> "integer"
-                else -> "string"
-            }
-            stringBuilder.append(type).append(" ").append(key).append(" ")
-                .append(value.toString().replace("\n", " ")).append("\n")
-        }
-        val content = stringBuilder.toString().trim { it <= ' ' }
-        try {
-            context.contentResolver.openOutputStream(backupUri)?.use { outputStream ->
-                outputStream.write(content.toByteArray())
-                outputStream.flush()
-                Toast.makeText(context, R.string.preferences_saved, Toast.LENGTH_SHORT).show()
-            }
-        } catch (e: IOException) {
-            e.printStackTrace()
+        if (BackupManager.writeBackupToUri(context, backupUri)) {
+            Toast.makeText(context, R.string.preferences_saved, Toast.LENGTH_SHORT).show()
         }
     }
 
     fun restorePreferences(context: Context, restoreUri: Uri) {
-        try {
-            context.contentResolver.openInputStream(restoreUri)?.use { inputStream ->
-                BufferedReader(InputStreamReader(inputStream)).use { bufferedReader ->
-                    val sharedPreferences = PreferenceManager.getDefaultSharedPreferences(context)
-                    sharedPreferences.edit {
-                        bufferedReader.forEachLine { line ->
-                            if (line.isBlank()) return@forEachLine
-                            val contents = line.split(" ", limit = 3)
-                            if (contents.size == 3) {
-                                val type = contents[0]
-                                val key = contents[1]
-                                val value = contents[2]
-                                when (type) {
-                                    "boolean" -> putBoolean(key, value.toBoolean())
-                                    "integer" -> value.toIntOrNull()?.let { putInt(key, it) }
-                                    else -> putString(key, value)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+        if (BackupManager.readAndRestoreFromUri(context, restoreUri)) {
             Toast.makeText(context, R.string.preferences_restored, Toast.LENGTH_SHORT).show()
-        } catch (e: IOException) {
-            e.printStackTrace()
         }
     }
 

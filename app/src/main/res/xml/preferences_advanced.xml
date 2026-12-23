@@ -97,10 +97,17 @@
 
         <Preference
             android:key="backup_preferences"
+            android:summary="@string/backup_preferences_summary"
             android:title="@string/backup_preferences" />
         <Preference
             android:key="restore_preferences"
+            android:summary="@string/restore_preferences_summary"
             android:title="@string/restore_preferences" />
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:key="backup_sync_enabled"
+            android:summary="@string/backup_sync_summary_unlinked"
+            android:title="@string/backup_sync_title" />
     </PreferenceCategory>
     <PreferenceCategory
         android:key="development_category"

@@ -21,6 +21,7 @@ import cu.axel.smartdock.R
 import cu.axel.smartdock.activities.LAUNCHER_ACTION
 import cu.axel.smartdock.preferences.SliderPreference
 import cu.axel.smartdock.services.ACTION_RESTART_UI
+import cu.axel.smartdock.utils.BackupManager
 import cu.axel.smartdock.utils.DeviceUtils
 import cu.axel.smartdock.utils.Utils
 
@@ -29,6 +30,7 @@ private const val OPEN_REQUEST_CODE = 632
 
 class AdvancedPreferences : PreferenceFragmentCompat() {
     private var rootAvailable = false
+    private var backupSyncSwitch: SwitchPreferenceCompat? = null
     override fun onCreatePreferences(arg0: Bundle?, arg1: String?) {
         setPreferencesFromResource(R.xml.preferences_advanced, arg1)
         var hasWriteSettingsPermission = DeviceUtils.hasWriteSettingsPermission(requireContext())
@@ -95,25 +97,38 @@ class AdvancedPreferences : PreferenceFragmentCompat() {
 
         findPreference<Preference>("backup_preferences")!!.onPreferenceClickListener =
             Preference.OnPreferenceClickListener {
-                startActivityForResult(
-                    Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                        .setType("*/*").putExtra(
-                            Intent.EXTRA_TITLE,
-                            requireContext().packageName + "_backup_" + Utils.currentDateString + ".sdp"
-                        ),
-                    SAVE_REQUEST_CODE
-                )
+                launchCreateBackupDocument()
                 false
             }
         findPreference<Preference>("restore_preferences")!!.onPreferenceClickListener =
             Preference.OnPreferenceClickListener {
-                startActivityForResult(
-                    Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                        .setType("*/*"),
-                    OPEN_REQUEST_CODE
-                )
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("*/*")
+                    .addFlags(
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                            Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                            Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                    )
+                startActivityForResult(intent, OPEN_REQUEST_CODE)
                 false
             }
+        backupSyncSwitch = findPreference(BackupManager.PREF_SYNC_ENABLED)
+        updateBackupSyncSummary()
+        backupSyncSwitch?.setOnPreferenceChangeListener { _, newValue ->
+            val enabled = newValue as Boolean
+            val ctx = requireContext()
+            if (enabled && BackupManager.getSyncUri(ctx) == null) {
+                launchCreateBackupDocument()
+                false
+            } else {
+                if (enabled) {
+                    BackupManager.scheduleAutoSync(ctx)
+                }
+                updateBackupSyncSummary(enabledOverride = enabled)
+                true
+            }
+        }
         val dockHeight = findPreference<SliderPreference>("dock_height")!!
         dockHeight.setOnDialogShownListener(object : SliderPreference.OnDialogShownListener {
             override fun onDialogShown() {
@@ -205,13 +220,47 @@ class AdvancedPreferences : PreferenceFragmentCompat() {
         dialog.show()
     }
 
+    private fun launchCreateBackupDocument() {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("*/*")
+            .putExtra(
+                Intent.EXTRA_TITLE,
+                requireContext().packageName + "_backup_" + Utils.currentDateString + ".sdp"
+            )
+            .addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+            )
+        startActivityForResult(intent, SAVE_REQUEST_CODE)
+    }
+
+    private fun updateBackupSyncSummary(enabledOverride: Boolean? = null) {
+        val ctx = context ?: return
+        val enabled = enabledOverride ?: BackupManager.isAutoSyncActive(ctx)
+        val fileName = BackupManager.getSyncDisplayName(ctx)
+        backupSyncSwitch?.summary = when {
+            enabled && !fileName.isNullOrBlank() -> getString(R.string.backup_sync_summary_active, fileName)
+            !fileName.isNullOrBlank() -> getString(R.string.backup_sync_summary_paused, fileName)
+            else -> getString(R.string.backup_sync_summary_unlinked)
+        }
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, intent: Intent?) {
         if (resultCode == Activity.RESULT_OK) {
-            val data = intent!!.data!!
+            val data = intent?.data ?: return
+            val ctx = requireContext()
             if (requestCode == SAVE_REQUEST_CODE) {
-                Utils.backupPreferences(requireContext(), data)
+                BackupManager.linkSyncFile(ctx, data, enableAutoSync = true)
+                Utils.backupPreferences(ctx, data)
+                backupSyncSwitch?.isChecked = true
+                updateBackupSyncSummary(enabledOverride = true)
             } else if (requestCode == OPEN_REQUEST_CODE) {
-                Utils.restorePreferences(requireContext(), data)
+                BackupManager.linkSyncFile(ctx, data, enableAutoSync = true)
+                Utils.restorePreferences(ctx, data)
+                backupSyncSwitch?.isChecked = true
+                updateBackupSyncSummary(enabledOverride = true)
             }
         }
     }

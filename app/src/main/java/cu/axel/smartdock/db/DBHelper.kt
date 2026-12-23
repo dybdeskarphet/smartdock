@@ -4,10 +4,13 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
-import cu.axel.smartdock.db.DatabaseContract.LaunchModesTable
 import android.provider.BaseColumns
+import cu.axel.smartdock.db.DatabaseContract.LaunchModesTable
+import cu.axel.smartdock.utils.BackupManager
 
 class DBHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
+    private val appContext = context.applicationContext ?: context
+
     override fun onCreate(p1: SQLiteDatabase) {
         p1.execSQL(SQL_CREATE_MODES_ENTRIES)
     }
@@ -35,6 +38,54 @@ class DBHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, null
                 } else {
                     db.insert(LaunchModesTable.TABLE_NAME, null, values)
                 }
+            }
+            BackupManager.scheduleAutoSync(appContext)
+        } catch (_: Exception) {
+        }
+    }
+
+    fun getAllLaunchModes(): Map<String, String> {
+        val result = LinkedHashMap<String, String>()
+        try {
+            val db = readableDatabase
+            db.query(
+                LaunchModesTable.TABLE_NAME,
+                arrayOf(LaunchModesTable.COLUMN_PACKAGE_NAME, LaunchModesTable.COLUMN_LAUNCH_MODE),
+                null,
+                null,
+                null,
+                null,
+                null
+            ).use { cursor ->
+                val pkgIdx = cursor.getColumnIndex(LaunchModesTable.COLUMN_PACKAGE_NAME)
+                val modeIdx = cursor.getColumnIndex(LaunchModesTable.COLUMN_LAUNCH_MODE)
+                while (cursor.moveToNext()) {
+                    if (pkgIdx >= 0 && modeIdx >= 0) {
+                        result[cursor.getString(pkgIdx)] = cursor.getString(modeIdx)
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+        return result
+    }
+
+    fun replaceAllLaunchModes(modes: Map<String, String>) {
+        try {
+            val db = writableDatabase
+            db.beginTransaction()
+            try {
+                db.delete(LaunchModesTable.TABLE_NAME, null, null)
+                for ((pkg, mode) in modes) {
+                    val values = ContentValues().apply {
+                        put(LaunchModesTable.COLUMN_PACKAGE_NAME, pkg)
+                        put(LaunchModesTable.COLUMN_LAUNCH_MODE, mode)
+                    }
+                    db.insert(LaunchModesTable.TABLE_NAME, null, values)
+                }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
             }
         } catch (_: Exception) {
         }

@@ -58,6 +58,11 @@ object PinnedAppsRepository {
     }
 
     @Synchronized
+    internal fun replaceEntries(filesDir: File, type: String, entries: List<PinnedEntry>) {
+        writeEntries(filesDir, type, entries.distinct())
+    }
+
+    @Synchronized
     internal fun pinEntry(filesDir: File, packageName: String, userSerial: Long, type: String): Boolean {
         val current = readEntries(filesDir, type)
         val candidate = PinnedEntry(packageName, userSerial)
@@ -140,15 +145,20 @@ object PinnedAppsRepository {
     fun pinApp(context: Context, app: App, type: String) {
         val userManager = context.getSystemService(Context.USER_SERVICE) as UserManager
         val serial = userManager.getSerialNumberForUser(app.userHandle)
-        pinEntry(context.filesDir, app.packageName, serial, type)
+        if (pinEntry(context.filesDir, app.packageName, serial, type)) {
+            BackupManager.scheduleAutoSync(context)
+        }
     }
 
     fun unpinApp(context: Context, packageName: String, type: String) {
         unpinEntry(context.filesDir, packageName, type)
+        BackupManager.scheduleAutoSync(context)
     }
 
     fun moveApp(context: Context, app: App, type: String, direction: Int) {
-        moveEntry(context.filesDir, app.packageName, type, direction)
+        if (moveEntry(context.filesDir, app.packageName, type, direction)) {
+            BackupManager.scheduleAutoSync(context)
+        }
     }
 
     fun isPinned(context: Context, app: App, type: String): Boolean {

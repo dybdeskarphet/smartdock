@@ -118,6 +118,7 @@ import cu.axel.smartdock.receivers.BatteryStatsReceiver
 import cu.axel.smartdock.receivers.SoundEventsReceiver
 import cu.axel.smartdock.utils.AppMetadataCache
 import cu.axel.smartdock.utils.AppUtils
+import cu.axel.smartdock.utils.BackupManager
 import cu.axel.smartdock.utils.ColorUtils
 import cu.axel.smartdock.utils.ColorUtils.getMainColors
 import cu.axel.smartdock.utils.DeepShortcutManager
@@ -1642,6 +1643,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
     override fun onSharedPreferenceChanged(p1: SharedPreferences, preference: String?) {
         if (preference == null || !viewsInitialized)
             return
+        BackupManager.scheduleAutoSync(applicationContext, preference)
         if (preference.startsWith("theme"))
             applyTheme()
         else if (preference == "menu_icon_uri")

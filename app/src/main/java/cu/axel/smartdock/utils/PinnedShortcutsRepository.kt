@@ -120,6 +120,7 @@ object PinnedShortcutsRepository {
         if (drawable != null) {
             saveIconCache(context.filesDir, entry.packageName, entry.shortcutId, drawable)
         }
+        BackupManager.scheduleAutoSync(context)
         return added
     }
 
@@ -141,6 +142,9 @@ object PinnedShortcutsRepository {
             remainingIds,
             userHandle
         )
+        if (removed) {
+            BackupManager.scheduleAutoSync(context)
+        }
         return removed
     }
 
