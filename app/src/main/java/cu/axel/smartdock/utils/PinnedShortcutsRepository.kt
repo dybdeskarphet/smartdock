@@ -17,6 +17,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.security.MessageDigest
 
 data class PinnedShortcutEntry(
     val packageName: String,
@@ -95,7 +96,12 @@ object PinnedShortcutsRepository {
         }
         if (updated.size == current.size) return false
         writeEntries(filesDir, updated)
-        iconFile(filesDir, packageName, shortcutId).delete()
+        if (userSerial != null) {
+            iconFile(filesDir, packageName, shortcutId, userSerial).delete()
+        } else {
+            current.filter { it.packageName == packageName && it.shortcutId == shortcutId }
+                .forEach { iconFile(filesDir, it.packageName, it.shortcutId, it.userSerial).delete() }
+        }
         return true
     }
 
@@ -118,7 +124,7 @@ object PinnedShortcutsRepository {
         val added = addEntry(context.filesDir, entry)
         val drawable = iconDrawable ?: DeepShortcutManager.getShortcutIcon(shortcutInfo, context)
         if (drawable != null) {
-            saveIconCache(context.filesDir, entry.packageName, entry.shortcutId, drawable)
+            saveIconCache(context.filesDir, entry.packageName, entry.shortcutId, entry.userSerial, drawable)
         }
         BackupManager.scheduleAutoSync(context)
         return added
@@ -132,10 +138,14 @@ object PinnedShortcutsRepository {
     ): Boolean {
         val userManager = context.getSystemService(Context.USER_SERVICE) as UserManager
         val serial = userManager.getSerialNumberForUser(userHandle)
+        val liveIds = DeepShortcutManager.getPinnedShortcuts(context)
+            .filter { it.`package` == packageName && it.userHandle == userHandle }
+            .map { it.id }
         val removed = removeEntry(context.filesDir, packageName, shortcutId, serial)
-        val remainingIds = readEntries(context.filesDir)
+        val savedIds = readEntries(context.filesDir)
             .filter { it.packageName == packageName && it.userSerial == serial }
             .map { it.shortcutId }
+        val remainingIds = computeRemainingPinnedIds(savedIds, liveIds, shortcutId)
         DeepShortcutManager.updatePinnedShortcutsForPackage(
             context,
             packageName,
@@ -147,6 +157,12 @@ object PinnedShortcutsRepository {
         }
         return removed
     }
+
+    internal fun computeRemainingPinnedIds(
+        savedIds: List<String>,
+        liveIds: List<String>,
+        removedId: String
+    ): List<String> = (savedIds + liveIds).distinct().filterNot { it == removedId }
 
     fun getDesktopShortcuts(context: Context): List<App> {
         val userManager = context.getSystemService(Context.USER_SERVICE) as UserManager
@@ -188,7 +204,7 @@ object PinnedShortcutsRepository {
                 ?: liveInfo?.longLabel?.toString()?.takeIf { it.isNotBlank() }
                 ?: entry.label
             val icon = liveInfo?.let { DeepShortcutManager.getShortcutIcon(it, context) }
-                ?: loadIconCache(context, entry.packageName, entry.shortcutId)
+                ?: loadIconCache(context, entry.packageName, entry.shortcutId, entry.userSerial)
                 ?: AppUtils.getAppIcon(context, entry.packageName)
             apps.add(
                 App(
@@ -235,17 +251,25 @@ object PinnedShortcutsRepository {
         return result
     }
 
-    private fun iconFile(filesDir: File, packageName: String, shortcutId: String): File {
+    internal fun iconFile(
+        filesDir: File,
+        packageName: String,
+        shortcutId: String,
+        userSerial: Long
+    ): File {
         val dir = File(filesDir, ICONS_DIR)
         if (!dir.exists()) dir.mkdirs()
-        val safeName = "${packageName}_${shortcutId}".hashCode().toUInt().toString(16)
-        return File(dir, "$safeName.png")
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest("$userSerial\u0000$packageName\u0000$shortcutId".toByteArray(Charsets.UTF_8))
+        val hex = digest.joinToString("") { "%02x".format(it) }
+        return File(dir, "$hex.png")
     }
 
     private fun saveIconCache(
         filesDir: File,
         packageName: String,
         shortcutId: String,
+        userSerial: Long,
         drawable: Drawable
     ) {
         runCatching {
@@ -260,14 +284,19 @@ object PinnedShortcutsRepository {
                     drawable.draw(canvas)
                 }
             }
-            FileOutputStream(iconFile(filesDir, packageName, shortcutId)).use { out ->
+            FileOutputStream(iconFile(filesDir, packageName, shortcutId, userSerial)).use { out ->
                 bitmap.compress(Bitmap.CompressFormat.PNG, 90, out)
             }
         }
     }
 
-    private fun loadIconCache(context: Context, packageName: String, shortcutId: String): Drawable? {
-        val file = iconFile(context.filesDir, packageName, shortcutId)
+    private fun loadIconCache(
+        context: Context,
+        packageName: String,
+        shortcutId: String,
+        userSerial: Long
+    ): Drawable? {
+        val file = iconFile(context.filesDir, packageName, shortcutId, userSerial)
         if (!file.exists()) return null
         return runCatching {
             BitmapFactory.decodeFile(file.absolutePath)?.toDrawable(context.resources)

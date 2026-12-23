@@ -109,4 +109,23 @@ class PinnedShortcutsRepositoryTest {
         controller.newIntent(Intent())
         controller.destroy()
     }
+
+    @Test
+    fun computeRemainingPinnedIds_preservesLiveShortcutsOutsideSavedList() {
+        val remaining = PinnedShortcutsRepository.computeRemainingPinnedIds(
+            savedIds = listOf("a", "b"),
+            liveIds = listOf("b", "c"),
+            removedId = "a"
+        )
+        assertEquals(listOf("b", "c"), remaining)
+    }
+
+    @Test
+    fun iconFile_isolatesProfilesAndSeparatesDifferentShortcuts() {
+        val user0 = PinnedShortcutsRepository.iconFile(tempDir, "org.cromite.cromite", "s1", 0L)
+        val user10 = PinnedShortcutsRepository.iconFile(tempDir, "org.cromite.cromite", "s1", 10L)
+        val other = PinnedShortcutsRepository.iconFile(tempDir, "org.cromite.cromite", "s2", 0L)
+        assertNotEquals(user0.name, user10.name)
+        assertNotEquals(user0.name, other.name)
+    }
 }
