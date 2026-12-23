@@ -140,6 +140,36 @@ const val ACTION_LAUNCH_APP = "launch_app"
 const val DESKTOP_APP_PINNED = "desktop_app_pinned"
 const val DOCK_SERVICE_ACTION = "dock_service_action"
 
+internal const val ACTION_PIN = "pin"
+internal const val ACTION_UNPIN = "unpin"
+internal const val ACTION_MOVE = "move"
+internal const val ACTION_MOVE_LEFT = "move_left"
+internal const val ACTION_MOVE_RIGHT = "move_right"
+internal const val ACTION_RESIZE = "resize"
+internal const val ACTION_SNAP = "snap"
+internal const val ACTION_RESIZE_STANDARD = "resize_standard"
+internal const val ACTION_RESIZE_MAXIMIZED = "resize_maximized"
+internal const val ACTION_RESIZE_PORTRAIT = "resize_portrait"
+internal const val ACTION_RESIZE_FULLSCREEN = "resize_fullscreen"
+internal const val ACTION_SNAP_TOP = "snap_top"
+internal const val ACTION_SNAP_BOTTOM = "snap_bottom"
+internal const val ACTION_SNAP_LEFT = "snap_left"
+internal const val ACTION_SNAP_RIGHT = "snap_right"
+internal const val ACTION_CLOSE = "close"
+internal const val ACTION_BACK = "back"
+
+internal fun dockActionToResizeMode(actionId: String): String? = when (actionId) {
+    ACTION_RESIZE_STANDARD -> "standard"
+    ACTION_RESIZE_MAXIMIZED -> "maximized"
+    ACTION_RESIZE_PORTRAIT -> "portrait"
+    ACTION_RESIZE_FULLSCREEN -> "fullscreen"
+    ACTION_SNAP_TOP -> "tiled-top"
+    ACTION_SNAP_BOTTOM -> "tiled-bottom"
+    ACTION_SNAP_LEFT -> "tiled-left"
+    ACTION_SNAP_RIGHT -> "tiled-right"
+    else -> null
+}
+
 class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, OnTouchListener,
     OnAppClickListener, OnDockAppClickListener, OnNotificationClickListener {
 
@@ -419,17 +449,17 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
     private fun getDockAppActions(app: DockApp): ArrayList<Action> {
         val actions = ArrayList<Action>()
         if (AppUtils.isPinned(this, app, AppUtils.DOCK_PINNED_LIST)) {
-            actions.add(Action(R.drawable.ic_unpin, getString(R.string.unpin)))
-            actions.add(Action(R.drawable.ic_arrow_right, getString(R.string.move)))
+            actions.add(Action(R.drawable.ic_unpin, getString(R.string.unpin), ACTION_UNPIN))
+            actions.add(Action(R.drawable.ic_arrow_right, getString(R.string.move), ACTION_MOVE))
         } else
-            actions.add(Action(R.drawable.ic_pin, getString(R.string.pin)))
+            actions.add(Action(R.drawable.ic_pin, getString(R.string.pin), ACTION_PIN))
 
         if (app.tasks.isNotEmpty() && app.tasks[0].id != -1 && DeviceUtils.hasShizukuPermission()) {
             if (app.tasks[0].windowingMode == WINDOWING_MODE_FREEFORM) {
-                actions.add(Action(R.drawable.ic_launch_mode, getString(R.string.resize)))
-                actions.add(Action(R.drawable.ic_snap_top, getString(R.string.snap)))
+                actions.add(Action(R.drawable.ic_launch_mode, getString(R.string.resize), ACTION_RESIZE))
+                actions.add(Action(R.drawable.ic_snap_top, getString(R.string.snap), ACTION_SNAP))
             }
-            actions.add(Action(R.drawable.ic_close, getString(R.string.close)))
+            actions.add(Action(R.drawable.ic_close, getString(R.string.close), ACTION_CLOSE))
         }
         return actions
     }
@@ -632,14 +662,15 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                     DeviceUtils.softReboot()
                 //Window management
                 else if (event.keyCode == KeyEvent.KEYCODE_F3) {
-                    if (tasks.isNotEmpty()) {
+                    if (::tasks.isInitialized && tasks.isNotEmpty()) {
                         val task = tasks[0]
                         AppUtils.resizeTask(
-                            context, "portrait", task.id, dockHeight
+                            context, "portrait", task.id, dockHeight, activityManagerWrapper
                         )
+                        return true
                     }
                 } else if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-                    if (tasks.isNotEmpty()) {
+                    if (::tasks.isInitialized && tasks.isNotEmpty()) {
                         val task = tasks[0]
                         if (event.isShiftPressed)
                             launchApp(
@@ -650,11 +681,12 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                             )
                         else
                             AppUtils.resizeTask(
-                                context, "maximized", task.id, dockHeight
+                                context, "maximized", task.id, dockHeight, activityManagerWrapper
                             )
+                        return true
                     }
                 } else if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
-                    if (tasks.isNotEmpty()) {
+                    if (::tasks.isInitialized && tasks.isNotEmpty()) {
                         val task = tasks[0]
                         if (event.isShiftPressed)
                             launchApp(
@@ -665,12 +697,12 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                             )
                         else
                             AppUtils.resizeTask(
-                                context, "tiled-left", task.id, dockHeight
+                                context, "tiled-left", task.id, dockHeight, activityManagerWrapper
                             )
                         return true
                     }
                 } else if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                    if (tasks.isNotEmpty()) {
+                    if (::tasks.isInitialized && tasks.isNotEmpty()) {
                         val task = tasks[0]
                         if (event.isShiftPressed)
                             launchApp(
@@ -681,12 +713,12 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                             )
                         else
                             AppUtils.resizeTask(
-                                context, "tiled-right", task.id, dockHeight
+                                context, "tiled-right", task.id, dockHeight, activityManagerWrapper
                             )
                         return true
                     }
                 } else if (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
-                    if (tasks.isNotEmpty()) {
+                    if (::tasks.isInitialized && tasks.isNotEmpty()) {
                         val task = tasks[0]
                         if (event.isShiftPressed)
                             launchApp(
@@ -697,8 +729,9 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                             )
                         else
                             AppUtils.resizeTask(
-                                context, "standard", task.id, dockHeight
+                                context, "standard", task.id, dockHeight, activityManagerWrapper
                             )
+                        return true
                     }
                 } else if (event.isShiftPressed) {
                     val index = when (event.keyCode) {
@@ -710,13 +743,13 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                         else -> -1
                     }
                     if (index == 4 && sharedPreferences.getBoolean("enable_new_instance", true)) {
-                        if (tasks.isNotEmpty()) {
+                        if (::tasks.isInitialized && tasks.isNotEmpty()) {
                             val task = tasks[0]
                             launchApp(null, task.packageName, newInstance = true)
                         }
                     } else if (index != -1 && sharedPreferences.getBoolean("enable_tiling", true)) {
                         val displays = DeviceUtils.getDisplays(this)
-                        if (tasks.isNotEmpty() && displays.size > index) {
+                        if (::tasks.isInitialized && tasks.isNotEmpty() && displays.size > index) {
                             val task = tasks[0]
                             launchApp(null, task.packageName, displayId = displays[index].displayId)
                         }
@@ -1078,7 +1111,6 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
     @SuppressLint("ClickableViewAccessibility")
     private fun showDockAppContextMenu(app: DockApp, anchor: View) {
         val view = LayoutInflater.from(context).inflate(R.layout.task_list, null)
-        ColorUtils.applyMainColor(context, sharedPreferences, view)
         val layoutParams = Utils.makeWindowParams(-2, -2, context, preferSecondaryDisplay)
         view.setBackgroundResource(R.drawable.round_rect)
         ColorUtils.applyMainColor(context, sharedPreferences, view)
@@ -1100,89 +1132,88 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         actionsLv.setOnItemClickListener { adapterView, _, position, _ ->
             if (adapterView.getItemAtPosition(position) is Action) {
                 val action = adapterView.getItemAtPosition(position) as Action
-                if (action.text == getString(R.string.pin) || action.text == getString(R.string.unpin)) {
-                    if (AppUtils.isPinned(context, app, AppUtils.DOCK_PINNED_LIST))
-                        AppUtils.unpinApp(
-                            context,
-                            app.packageName,
-                            AppUtils.DOCK_PINNED_LIST
-                        ) else
-                        AppUtils.pinApp(context, app, AppUtils.DOCK_PINNED_LIST)
-                    loadPinnedApps()
-                    if (isPinned)
+                when (action.id) {
+                    ACTION_PIN, ACTION_UNPIN -> {
+                        if (AppUtils.isPinned(context, app, AppUtils.DOCK_PINNED_LIST))
+                            AppUtils.unpinApp(
+                                context,
+                                app.packageName,
+                                AppUtils.DOCK_PINNED_LIST
+                            ) else
+                            AppUtils.pinApp(context, app, AppUtils.DOCK_PINNED_LIST)
+                        loadPinnedApps()
+                        if (isPinned)
+                            updateRunningTasks()
+                        windowManager.removeView(view)
+                    }
+
+                    ACTION_MOVE_LEFT -> {
+                        AppUtils.moveApp(this, app, AppUtils.DOCK_PINNED_LIST, 0)
+                        loadPinnedApps()
                         updateRunningTasks()
-                    windowManager.removeView(view)
-                } else if (action.text == getString(R.string.left)) {
-                    AppUtils.moveApp(this, app, AppUtils.DOCK_PINNED_LIST, 0)
-                    loadPinnedApps()
-                    updateRunningTasks()
-                } else if (action.text == getString(R.string.right)) {
-                    AppUtils.moveApp(this, app, AppUtils.DOCK_PINNED_LIST, 1)
-                    loadPinnedApps()
-                    updateRunningTasks()
-                } else if (action.text == getString(R.string.move)) {
-                    val actions = ArrayList<Action>()
-                    actions.add(Action(R.drawable.ic_arrow_back, ""))
-                    actions.add(Action(R.drawable.ic_arrow_back, getString(R.string.left)))
-                    actions.add(Action(R.drawable.ic_arrow_right, getString(R.string.right)))
-                    actionsLv.adapter = AppActionsAdapter(context, actions)
-                } else if (action.text == getString(R.string.resize)) {
-                    val actions = ArrayList<Action>()
-                    actions.add(Action(R.drawable.ic_arrow_back, ""))
-                    actions.add(Action(R.drawable.ic_standard, getString(R.string.standard)))
-                    actions.add(Action(R.drawable.ic_maximized, getString(R.string.maximized)))
-                    actions.add(Action(R.drawable.ic_portrait, getString(R.string.portrait)))
-                    actions.add(Action(R.drawable.ic_fullscreen, getString(R.string.fullscreen)))
-                    actionsLv.adapter = AppActionsAdapter(context, actions)
-                } else if (action.text == getString(R.string.snap)) {
-                    val actions = ArrayList<Action>()
-                    actions.add(Action(R.drawable.ic_arrow_back, ""))
-                    actions.add(Action(R.drawable.ic_snap_top, getString(R.string.top)))
-                    actions.add(Action(R.drawable.ic_snap_bottom, getString(R.string.bottom)))
-                    actions.add(Action(R.drawable.ic_snap_left, getString(R.string.left)))
-                    actions.add(Action(R.drawable.ic_snap_right, getString(R.string.right)))
-                    actionsLv.adapter = AppActionsAdapter(context, actions)
-                } else if (action.text == getString(R.string.standard)) {
-                    activityManagerWrapper?.resizeTask(
-                        app.tasks[0].id,
-                        AppUtils.makeLaunchBounds(this, "standard", dockHeight)
-                    )
-                    windowManager.removeView(view)
-                } else if (action.text == getString(R.string.maximized)) {
-                    activityManagerWrapper?.resizeTask(
-                        app.tasks[0].id,
-                        AppUtils.makeLaunchBounds(this, "maximized", dockHeight)
-                    )
-                    windowManager.removeView(view)
-                } else if (action.text == getString(R.string.portrait)) {
-                    activityManagerWrapper?.resizeTask(
-                        app.tasks[0].id,
-                        AppUtils.makeLaunchBounds(this, "portrait", dockHeight)
-                    )
-                    windowManager.removeView(view)
-                } else if (action.text == getString(R.string.fullscreen)) {
-                    activityManagerWrapper?.resizeTask(
-                        app.tasks[0].id,
-                        AppUtils.makeLaunchBounds(this, "fullscreen", dockHeight)
-                    )
-                    windowManager.removeView(view)
-                } else if (action.text == getString(R.string.top)) {
-                    activityManagerWrapper?.resizeTask(
-                        app.tasks[0].id,
-                        AppUtils.makeLaunchBounds(this, "tiled-top", dockHeight)
-                    )
-                    windowManager.removeView(view)
-                } else if (action.text == getString(R.string.bottom)) {
-                    activityManagerWrapper?.resizeTask(
-                        app.tasks[0].id,
-                        AppUtils.makeLaunchBounds(this, "tiled-bottom", dockHeight)
-                    )
-                    windowManager.removeView(view)
-                } else if (action.text == getString(R.string.close)) {
-                    activityManagerWrapper?.removeTask(app.tasks[0].id)
-                    windowManager.removeView(view)
-                } else if (action.text.isBlank()) {
-                    actionsLv.adapter = AppActionsAdapter(context, getDockAppActions(app))
+                    }
+
+                    ACTION_MOVE_RIGHT -> {
+                        AppUtils.moveApp(this, app, AppUtils.DOCK_PINNED_LIST, 1)
+                        loadPinnedApps()
+                        updateRunningTasks()
+                    }
+
+                    ACTION_MOVE -> {
+                        val actions = arrayListOf(
+                            Action(R.drawable.ic_arrow_back, "", ACTION_BACK),
+                            Action(R.drawable.ic_arrow_back, getString(R.string.left), ACTION_MOVE_LEFT),
+                            Action(R.drawable.ic_arrow_right, getString(R.string.right), ACTION_MOVE_RIGHT)
+                        )
+                        actionsLv.adapter = AppActionsAdapter(context, actions)
+                    }
+
+                    ACTION_RESIZE -> {
+                        val actions = arrayListOf(
+                            Action(R.drawable.ic_arrow_back, "", ACTION_BACK),
+                            Action(R.drawable.ic_standard, getString(R.string.standard), ACTION_RESIZE_STANDARD),
+                            Action(R.drawable.ic_maximized, getString(R.string.maximized), ACTION_RESIZE_MAXIMIZED),
+                            Action(R.drawable.ic_portrait, getString(R.string.portrait), ACTION_RESIZE_PORTRAIT),
+                            Action(R.drawable.ic_fullscreen, getString(R.string.fullscreen), ACTION_RESIZE_FULLSCREEN)
+                        )
+                        actionsLv.adapter = AppActionsAdapter(context, actions)
+                    }
+
+                    ACTION_SNAP -> {
+                        val actions = arrayListOf(
+                            Action(R.drawable.ic_arrow_back, "", ACTION_BACK),
+                            Action(R.drawable.ic_snap_top, getString(R.string.top), ACTION_SNAP_TOP),
+                            Action(R.drawable.ic_snap_bottom, getString(R.string.bottom), ACTION_SNAP_BOTTOM),
+                            Action(R.drawable.ic_snap_left, getString(R.string.left), ACTION_SNAP_LEFT),
+                            Action(R.drawable.ic_snap_right, getString(R.string.right), ACTION_SNAP_RIGHT)
+                        )
+                        actionsLv.adapter = AppActionsAdapter(context, actions)
+                    }
+
+                    ACTION_CLOSE -> {
+                        if (app.tasks.isNotEmpty()) {
+                            activityManagerWrapper?.removeTask(app.tasks[0].id)
+                        }
+                        windowManager.removeView(view)
+                    }
+
+                    ACTION_BACK -> {
+                        actionsLv.adapter = AppActionsAdapter(context, getDockAppActions(app))
+                    }
+
+                    else -> {
+                        val resizeMode = dockActionToResizeMode(action.id)
+                        if (resizeMode != null && app.tasks.isNotEmpty()) {
+                            AppUtils.resizeTask(
+                                this,
+                                resizeMode,
+                                app.tasks[0].id,
+                                dockHeight,
+                                activityManagerWrapper
+                            )
+                            windowManager.removeView(view)
+                        }
+                    }
                 }
             }
         }
@@ -2439,12 +2470,13 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             v: View?,
             event: MotionEvent
         ): Boolean {
-            if (event.action == MotionEvent.ACTION_HOVER_ENTER) {
-                val handler = Handler(mainLooper)
-                handler.postDelayed({
-                    if (topRightCorner!!.isHovered)
+            if (event.action == MotionEvent.ACTION_HOVER_ENTER && v != null) {
+                val delay =
+                    sharedPreferences.getString("hot_corners_delay", "300")?.toLongOrNull() ?: 300L
+                dockHandler.postDelayed({
+                    if (v.isHovered)
                         performNavAction(key)
-                }, sharedPreferences.getString("hot_corners_delay", "300")!!.toInt().toLong())
+                }, delay)
             }
             return false
         }
@@ -2525,7 +2557,6 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             val ignoredApps = mutableSetOf<String>()
             ignoredApps.addAll(savedApps)
             ignoredApps.add(notification.packageName)
-            Toast.makeText(this, ignoredApps.toString(), Toast.LENGTH_LONG).show()
             sharedPreferences.edit { putStringSet("ignored_notifications_panel", ignoredApps) }
             Toast.makeText(
                 this@DockService,
