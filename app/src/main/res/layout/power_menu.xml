@@ -62,8 +62,8 @@
         <ImageButton
             android:id="@+id/soft_restart_btn"
             style="?android:attr/buttonBarButtonStyle"
-            android:layout_width="60dp"
-            android:layout_height="60dp"
+            android:layout_width="65dp"
+            android:layout_height="65dp"
             android:background="@drawable/circle"
             android:src="@drawable/ic_soft_restart" />
 

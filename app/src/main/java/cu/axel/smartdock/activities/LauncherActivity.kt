@@ -253,8 +253,12 @@ open class LauncherActivity : AppCompatActivity(), OnAppClickListener,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
         val location = IntArray(2)
         anchor.getLocationOnScreen(location)
-        layoutParams.x = location[0]
-        layoutParams.y = location[1] + anchor.measuredHeight / 2
+        val displayBounds = DeviceUtils.getDisplayBounds(this)
+        val menuWidth = Utils.dpToPx(this, 200)
+        val menuHeight = Utils.dpToPx(this, 240)
+        layoutParams.x = location[0].coerceIn(0, (displayBounds.width() - menuWidth).coerceAtLeast(0))
+        layoutParams.y = (location[1] + anchor.measuredHeight / 2)
+            .coerceIn(0, (displayBounds.height() - menuHeight).coerceAtLeast(0))
         view.setOnTouchListener { _, event ->
             if (event.action == MotionEvent.ACTION_OUTSIDE) {
                 windowManager.removeView(view)

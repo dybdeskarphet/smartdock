@@ -65,8 +65,12 @@ class DockAppAdapter(
                 )
 
             viewHolder.runningIndicator.alpha = if (app.tasks[0].id != -1) 1f else 0f
-            viewHolder.runningIndicator.layoutParams.width =
+            val targetIndicatorWidth =
                 Utils.dpToPx(context, if (app.packageName == AppUtils.currentApp) 16 else 8)
+            if (viewHolder.runningIndicator.layoutParams.width != targetIndicatorWidth) {
+                viewHolder.runningIndicator.layoutParams.width = targetIndicatorWidth
+                viewHolder.runningIndicator.requestLayout()
+            }
 
             if (size > 1) {
                 viewHolder.taskCounter.text = size.toString()

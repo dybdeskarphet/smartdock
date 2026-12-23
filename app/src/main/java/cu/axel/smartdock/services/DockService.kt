@@ -172,12 +172,44 @@ internal fun dockActionToResizeMode(actionId: String): String? = when (actionId)
     else -> null
 }
 
+internal fun computeDockTasksWidth(
+    appCount: Int,
+    itemWidth: Int,
+    dockWidth: Int,
+    navWidth: Int,
+    trayWidth: Int,
+    padding: Int
+): Int {
+    val desired = (itemWidth * appCount).coerceAtLeast(0)
+    if (dockWidth <= 0) return desired
+    val available = (dockWidth - navWidth - trayWidth - padding).coerceAtLeast(itemWidth)
+    return desired.coerceAtMost(available)
+}
+
+internal fun clampPopupPosition(
+    x: Int,
+    y: Int,
+    popupWidth: Int,
+    popupHeight: Int,
+    displayWidth: Int,
+    displayHeight: Int,
+    bottomReserve: Int
+): Pair<Int, Int> {
+    val maxX = (displayWidth - popupWidth).coerceAtLeast(0)
+    val maxY = (displayHeight - bottomReserve - popupHeight).coerceAtLeast(0)
+    return x.coerceIn(0, maxX) to y.coerceIn(0, maxY)
+}
+
 class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, OnTouchListener,
     OnAppClickListener, OnDockAppClickListener, OnNotificationClickListener {
 
     private var bluetoothButton: ImageView? = null
     private var wifiButton: ImageView? = null
     private var notificationsLv: RecyclerView? = null
+    private var cancelAllNotificationsBtn: ImageView? = null
+    private var emptyNotificationsTv: TextView? = null
+    private lateinit var navPanel: LinearLayout
+    private lateinit var systemTray: LinearLayout
     private var wifiManagerWrapper: WifiManagerWrapper? = null
     private var bluetoothManagerWrapper: BluetoothManagerWrapper? = null
     private var activityManagerWrapper: ActivityManagerWrapper? = null
@@ -571,7 +603,13 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             layoutParams.y = Utils.dpToPx(context, 2) + dockHeight
             val location = IntArray(2)
             anchor.getLocationOnScreen(location)
-            layoutParams.x = location[0]
+            val displayId =
+                if (preferSecondaryDisplay) DeviceUtils.getSecondaryDisplay(context).displayId else Display.DEFAULT_DISPLAY
+            val displayBounds = DeviceUtils.getDisplayBounds(context, displayId)
+            val popupWidth = Utils.dpToPx(context, 200)
+            layoutParams.x = clampPopupPosition(
+                location[0], 0, popupWidth, 0, displayBounds.width(), displayBounds.height(), 0
+            ).first
             view.setOnTouchListener { _, event ->
                 if (event.action == MotionEvent.ACTION_OUTSIDE) {
                     safeRemoveView(view)
@@ -850,6 +888,8 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
     }
 
     fun showAppMenu() {
+        if (quickSettingsPanelVisible) hideQuickSettingsPanel()
+        if (powerMenuVisible) hidePowerMenu()
         val layoutParams: WindowManager.LayoutParams?
         val displayId =
             if (preferSecondaryDisplay) DeviceUtils.getSecondaryDisplay(context).displayId else Display.DEFAULT_DISPLAY
@@ -1006,7 +1046,13 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         layoutParams.y = Utils.dpToPx(context, 2) + dockHeight
         val location = IntArray(2)
         anchor.getLocationOnScreen(location)
-        layoutParams.x = location[0]
+        val displayId =
+            if (preferSecondaryDisplay) DeviceUtils.getSecondaryDisplay(context).displayId else Display.DEFAULT_DISPLAY
+        val displayBounds = DeviceUtils.getDisplayBounds(context, displayId)
+        val popupWidth = Utils.dpToPx(context, 200)
+        layoutParams.x = clampPopupPosition(
+            location[0], 0, popupWidth, 0, displayBounds.width(), displayBounds.height(), 0
+        ).first
         view.setOnTouchListener { _, event ->
             if (event.action == MotionEvent.ACTION_OUTSIDE)
                 safeRemoveView(view)
@@ -1116,8 +1162,20 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
         val location = IntArray(2)
         anchor.getLocationOnScreen(location)
-        layoutParams.x = location[0]
-        layoutParams.y = location[1] + anchor.measuredHeight / 2
+        val displayId =
+            if (preferSecondaryDisplay) DeviceUtils.getSecondaryDisplay(context).displayId else Display.DEFAULT_DISPLAY
+        val displayBounds = DeviceUtils.getDisplayBounds(context, displayId)
+        val (clampedX, clampedY) = clampPopupPosition(
+            x = location[0],
+            y = location[1] + anchor.measuredHeight / 2,
+            popupWidth = Utils.dpToPx(context, 200),
+            popupHeight = Utils.dpToPx(context, 240),
+            displayWidth = displayBounds.width(),
+            displayHeight = displayBounds.height(),
+            bottomReserve = dockHeight
+        )
+        layoutParams.x = clampedX
+        layoutParams.y = clampedY
         view.setOnTouchListener { _, event ->
             if (event.action == MotionEvent.ACTION_OUTSIDE)
                 safeRemoveView(view)
@@ -1430,7 +1488,18 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             }
         }
 
-        tasksGv.layoutParams.width = gridSize * apps.size
+        val targetWidth = computeDockTasksWidth(
+            appCount = apps.size,
+            itemWidth = gridSize,
+            dockWidth = dockLayout.width,
+            navWidth = if (::navPanel.isInitialized) navPanel.width else 0,
+            trayWidth = if (::systemTray.isInitialized) systemTray.width else 0,
+            padding = Utils.dpToPx(context, 16)
+        )
+        if (tasksGv.layoutParams.width != targetWidth) {
+            tasksGv.layoutParams.width = targetWidth
+            tasksGv.requestLayout()
+        }
         val adapter = tasksGv.adapter
         if (adapter is DockAppAdapter && !recreateAdapter)
             adapter.updateApps(apps)
@@ -1563,12 +1632,16 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         quickSettingsPanelVisible = false
         quickSettingsPanel = null
         notificationsLv = null
+        cancelAllNotificationsBtn = null
+        emptyNotificationsTv = null
         wifiButton = null
         bluetoothButton = null
     }
 
     @SuppressLint("ClickableViewAccessibility", "MissingPermission")
     private fun showQuickSettingsPanel(selectedTab: Int = 0) {
+        if (appMenuVisible) hideAppMenu()
+        if (powerMenuVisible) hidePowerMenu()
         val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
         val layoutParams = Utils.makeWindowParams(
             Utils.dpToPx(context, 400), Utils.dpToPx(context, 305), context,
@@ -1583,8 +1656,9 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             LayoutInflater.from(ContextThemeWrapper(context, R.style.AppTheme_Dock))
                 .inflate(R.layout.quick_settings_panel, null) as LinearLayout
         quickSettingsPanel!!.setOnTouchListener { _, event ->
-            if (event.action == MotionEvent.ACTION_OUTSIDE
-                && (event.y < quickSettingsPanel!!.measuredHeight || event.x < quickSettingsPanel!!.x)
+            val panel = quickSettingsPanel
+            if (event.action == MotionEvent.ACTION_OUTSIDE && panel != null
+                && (event.y < panel.measuredHeight || event.x < 0f)
             )
                 hideQuickSettingsPanel()
 
@@ -1596,7 +1670,13 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         val quickSettingsArea =
             quickSettingsPanel!!.findViewById<LinearLayout>(R.id.quick_settings_layout)
         val cancelAllButton = quickSettingsPanel!!.findViewById<ImageView>(R.id.cancel_all_n_btn)
-        cancelAllButton.setOnClickListener { notificationBridge?.cancelAll() }
+        cancelAllNotificationsBtn = cancelAllButton
+        emptyNotificationsTv = quickSettingsPanel!!.findViewById(R.id.empty_notifications_tv)
+        cancelAllButton.setOnClickListener {
+            if (cancelAllButton.isEnabled) {
+                notificationBridge?.cancelAll()
+            }
+        }
         val volumeButton = quickSettingsPanel!!.findViewById<ImageView>(R.id.volume_btn)
         val volumeSeekbar = quickSettingsPanel!!.findViewById<SeekBar>(R.id.volume_seekbar)
         val brightnessButton = quickSettingsPanel!!.findViewById<ImageView>(R.id.brightness_btn)
@@ -1772,36 +1852,46 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
     }
 
     private fun updateNotificationArea() {
-        if (notificationBridge?.notifications != null) {
-            val ignoredApps =
-                sharedPreferences.getStringSet("ignored_notifications_panel", setOf())!!
-            val notifications =
-                notificationBridge?.notifications!!.filterNot { ignoredApps.contains(it.packageName) }
-                    .sortedWith(
-                        compareByDescending { AppUtils.isMediaNotification(it.notification) && it.isOngoing })
-                    .toTypedArray<StatusBarNotification>()
-            var adapter = notificationsLv!!.adapter
-            if (adapter is NotificationAdapter)
-                adapter.updateNotifications(notifications)
-            else {
-                adapter = NotificationAdapter(
-                    context,
-                    notifications,
-                    this
-                )
-                notificationsLv!!.adapter = adapter
-            }
+        val lv = notificationsLv ?: return
+        val ignoredApps =
+            sharedPreferences.getStringSet("ignored_notifications_panel", setOf())!!
+        val notifications = notificationBridge?.notifications
+            ?.filterNotNull()
+            ?.filterNot { ignoredApps.contains(it.packageName) }
+            ?.sortedWith(
+                compareByDescending { AppUtils.isMediaNotification(it.notification) && it.isOngoing }
+            )
+            ?.toTypedArray()
+            ?: emptyArray()
+
+        val hasClearable = notifications.any { it.isClearable }
+        cancelAllNotificationsBtn?.let { btn ->
+            btn.isEnabled = hasClearable
+            btn.alpha = if (hasClearable) 1f else 0.3f
+        }
+        emptyNotificationsTv?.isVisible = notifications.isEmpty()
+        lv.isVisible = notifications.isNotEmpty()
+
+        val adapter = lv.adapter
+        if (adapter is NotificationAdapter)
+            adapter.updateNotifications(notifications)
+        else {
+            lv.adapter = NotificationAdapter(
+                context,
+                notifications,
+                this
+            )
         }
     }
 
     @SuppressLint("ClickableViewAccessibility")
     private fun showPowerMenu() {
+        if (quickSettingsPanelVisible) hideQuickSettingsPanel()
         val layoutParams = Utils.makeWindowParams(
             Utils.dpToPx(context, 400),
             Utils.dpToPx(context, 120), context, preferSecondaryDisplay
         )
         layoutParams.gravity = Gravity.CENTER
-        layoutParams.x = Utils.dpToPx(context, 10)
         layoutParams.flags = (WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH)
         powerMenu = LayoutInflater.from(context).inflate(R.layout.power_menu, null) as LinearLayout
@@ -2051,6 +2141,8 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         ).inflate(R.layout.dock, null) as HoverInterceptorLayout
 
         dockLayout = dock!!.findViewById(R.id.dock_layout)
+        navPanel = dock!!.findViewById(R.id.nav_panel)
+        systemTray = dock!!.findViewById(R.id.system_tray)
         dockHandle = LayoutInflater.from(context).inflate(R.layout.dock_handle, null) as Button
         appsBtn = dock!!.findViewById(R.id.apps_btn)
         tasksGv = dock!!.findViewById(R.id.apps_lv)
@@ -2280,8 +2372,9 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
 
         //TODO: Filter app button menu click only
         appMenu!!.setOnTouchListener { _, event ->
-            if (event.action == MotionEvent.ACTION_OUTSIDE
-                && (event.y < appMenu!!.measuredHeight || event.x > appMenu!!.measuredWidth)
+            val menu = appMenu
+            if (event.action == MotionEvent.ACTION_OUTSIDE && menu != null
+                && (event.y < menu.measuredHeight || event.x > menu.measuredWidth || event.x < 0f)
             ) {
                 hideAppMenu()
             }
@@ -2373,6 +2466,8 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
         quickSettingsPanel = null
         powerMenu = null
         notificationsLv = null
+        cancelAllNotificationsBtn = null
+        emptyNotificationsTv = null
         wifiButton = null
         bluetoothButton = null
         topRightCorner = null
@@ -2418,6 +2513,12 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             p1: IBinder?
         ) {
             notificationBridge = INotificationServiceBridge.Stub.asInterface(p1)
+            dockHandler.post {
+                if (!viewsInitialized) return@post
+                updateNotificationCount()
+                if (quickSettingsPanelVisible)
+                    updateNotificationArea()
+            }
             notificationBridge?.registerCallback(object : INotificationCallback.Stub() {
                 override fun onNotificationPosted(sbn: StatusBarNotification?) {
                     if (sbn == null) return

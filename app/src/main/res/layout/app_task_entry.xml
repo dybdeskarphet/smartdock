@@ -27,13 +27,20 @@
 		<TextView
 			android:layout_height="wrap_content"
 			android:layout_width="wrap_content"
+			android:minWidth="16dp"
+			android:minHeight="16dp"
+			android:gravity="center"
 			android:background="@drawable/circle"
-			android:textSize="11sp"
+			android:textColor="@android:color/black"
+			android:textSize="10sp"
 			android:translationY="-4dp"
 			android:alpha="0"
 			android:elevation="3dp"
 			android:id="@+id/task_count_badge"
-			android:padding="3dp"/>
+			android:paddingStart="3dp"
+			android:paddingEnd="3dp"
+			android:paddingTop="1dp"
+			android:paddingBottom="1dp"/>
 
 	</RelativeLayout>
 
