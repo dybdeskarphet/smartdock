@@ -39,6 +39,7 @@ import cu.axel.smartdock.adapters.AppShortcutAdapter
 import cu.axel.smartdock.models.Action
 import cu.axel.smartdock.models.App
 import cu.axel.smartdock.services.ACTION_LAUNCH_APP
+import cu.axel.smartdock.services.ACTION_SHORTCUTS_UPDATED
 import cu.axel.smartdock.services.DESKTOP_APP_PINNED
 import cu.axel.smartdock.services.DOCK_SERVICE_ACTION
 import cu.axel.smartdock.services.DOCK_SERVICE_CONNECTED
@@ -47,6 +48,7 @@ import cu.axel.smartdock.utils.ColorUtils
 import cu.axel.smartdock.utils.DeepShortcutManager
 import cu.axel.smartdock.utils.DeviceUtils
 import cu.axel.smartdock.utils.IconPackUtils
+import cu.axel.smartdock.utils.PinnedShortcutsRepository
 import cu.axel.smartdock.utils.Utils
 import java.io.BufferedReader
 import java.io.File
@@ -169,9 +171,12 @@ open class LauncherActivity : AppCompatActivity(), OnAppClickListener,
     }
 
     fun loadDesktopApps() {
+        val items = ArrayList<App>()
+        items.addAll(AppUtils.getPinnedApps(this, AppUtils.DESKTOP_LIST))
+        items.addAll(PinnedShortcutsRepository.getDesktopShortcuts(this))
         appsGv.adapter = AppAdapter(
             this,
-            AppUtils.getPinnedApps(this, AppUtils.DESKTOP_LIST), this, true, iconPackUtils
+            items, this, true, iconPackUtils
         )
     }
 
@@ -254,10 +259,14 @@ open class LauncherActivity : AppCompatActivity(), OnAppClickListener,
         )
     }
 
-    private fun getAppActions(app: String): ArrayList<Action> {
+    private fun getAppActions(app: App): ArrayList<Action> {
         val actions = ArrayList<Action>()
+        if (app.isShortcut) {
+            actions.add(Action(R.drawable.ic_remove_from_desktop, getString(R.string.remove)))
+            return actions
+        }
         if (DeepShortcutManager.hasHostPermission(this)) {
-            if (!DeepShortcutManager.getShortcuts(app, this).isNullOrEmpty()
+            if (!DeepShortcutManager.getShortcuts(app.packageName, this).isNullOrEmpty()
             ) actions.add(Action(R.drawable.ic_shortcuts, getString(R.string.shortcuts)))
         }
         actions.add(Action(R.drawable.ic_manage, getString(R.string.manage)))
@@ -290,7 +299,7 @@ open class LauncherActivity : AppCompatActivity(), OnAppClickListener,
             false
         }
         val actionsLv = view.findViewById<ListView>(R.id.tasks_lv)
-        actionsLv.adapter = AppActionsAdapter(this, getAppActions(app.packageName))
+        actionsLv.adapter = AppActionsAdapter(this, getAppActions(app))
         actionsLv.setOnItemClickListener { adapterView, _, position, _ ->
             if (adapterView.getItemAtPosition(position) is Action) {
                 val action = adapterView.getItemAtPosition(position) as Action
@@ -321,7 +330,7 @@ open class LauncherActivity : AppCompatActivity(), OnAppClickListener,
                     }
 
                     "" -> {
-                        actionsLv.adapter = AppActionsAdapter(this, getAppActions(app.packageName))
+                        actionsLv.adapter = AppActionsAdapter(this, getAppActions(app))
                     }
 
                     getString(R.string.open_as) -> {
@@ -365,7 +374,21 @@ open class LauncherActivity : AppCompatActivity(), OnAppClickListener,
                     }
 
                     getString(R.string.remove) -> {
-                        AppUtils.unpinApp(this, app.packageName, AppUtils.DESKTOP_LIST)
+                        if (app.isShortcut) {
+                            PinnedShortcutsRepository.removeShortcut(
+                                this,
+                                app.packageName,
+                                app.shortcutId!!,
+                                app.userHandle
+                            )
+                            sendBroadcast(
+                                Intent(LAUNCHER_ACTION)
+                                    .setPackage(packageName)
+                                    .putExtra("action", ACTION_SHORTCUTS_UPDATED)
+                            )
+                        } else {
+                            AppUtils.unpinApp(this, app.packageName, AppUtils.DESKTOP_LIST)
+                        }
                         windowManager.removeView(view)
                         loadDesktopApps()
                     }
@@ -400,7 +423,11 @@ open class LauncherActivity : AppCompatActivity(), OnAppClickListener,
     }
 
     override fun onAppClicked(app: App, item: View) {
-        launchApp(null, app.packageName)
+        if (app.isShortcut) {
+            DeepShortcutManager.startShortcut(this, app.packageName, app.shortcutId!!, app.userHandle)
+        } else {
+            launchApp(null, app.packageName)
+        }
     }
 
     override fun onAppLongClicked(app: App, item: View) {

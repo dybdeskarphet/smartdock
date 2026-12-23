@@ -5,6 +5,8 @@ import android.content.pm.LauncherApps
 import android.content.pm.ShortcutInfo
 import android.graphics.drawable.Drawable
 import android.os.Process
+import android.os.UserHandle
+import android.os.UserManager
 
 /**
  * Performs operations related to deep shortcuts, such as querying for them, pinning them, etc.
@@ -12,11 +14,21 @@ import android.os.Process
 object DeepShortcutManager {
     //TODO: Add free form support
     fun startShortcut(shortcutInfo: ShortcutInfo, context: Context) {
+        startShortcut(context, shortcutInfo.`package`, shortcutInfo.id, shortcutInfo.userHandle)
+    }
+
+    fun startShortcut(
+        context: Context,
+        packageName: String,
+        shortcutId: String,
+        userHandle: UserHandle = Process.myUserHandle()
+    ): Boolean {
         val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
-        try {
-            launcherApps.startShortcut(shortcutInfo.getPackage(), shortcutInfo.id, null, null,
-                    Process.myUserHandle())
+        return try {
+            launcherApps.startShortcut(packageName, shortcutId, null, null, userHandle)
+            true
         } catch (_: Exception) {
+            false
         }
     }
 
@@ -34,7 +46,8 @@ object DeepShortcutManager {
         val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
         val queryParams = LauncherApps.ShortcutQuery()
         queryParams.setQueryFlags(
-                LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC)
+            LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC
+        )
         queryParams.setPackage(app)
         return try {
             launcherApps.getShortcuts(queryParams, Process.myUserHandle())
@@ -43,8 +56,43 @@ object DeepShortcutManager {
         }
     }
 
+    fun getPinnedShortcuts(context: Context): List<ShortcutInfo> {
+        if (!hasHostPermission(context)) return emptyList()
+        val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
+        val userManager = context.getSystemService(Context.USER_SERVICE) as UserManager
+        val result = ArrayList<ShortcutInfo>()
+        for (profile in userManager.userProfiles) {
+            val queryParams = LauncherApps.ShortcutQuery().apply {
+                setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED)
+            }
+            try {
+                launcherApps.getShortcuts(queryParams, profile)?.let { result.addAll(it) }
+            } catch (_: Exception) {
+            }
+        }
+        return result
+    }
+
+    fun updatePinnedShortcutsForPackage(
+        context: Context,
+        packageName: String,
+        shortcutIds: List<String>,
+        userHandle: UserHandle = Process.myUserHandle()
+    ) {
+        if (!hasHostPermission(context)) return
+        val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
+        try {
+            launcherApps.pinShortcuts(packageName, shortcutIds, userHandle)
+        } catch (_: Exception) {
+        }
+    }
+
     fun hasHostPermission(context: Context): Boolean {
         val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
-        return launcherApps.hasShortcutHostPermission()
+        return try {
+            launcherApps.hasShortcutHostPermission()
+        } catch (_: Exception) {
+            false
+        }
     }
 }

@@ -345,4 +345,8 @@
     <string name="restart_ui_title">Restart UI / Dock</string>
     <string name="restart_ui_summary">Reload the dock, theme, and overlays without rebooting</string>
     <string name="restarting_dock">Restarting Smart Dock…</string>
+    <string name="add_shortcut_to_desktop_title">Add shortcut to desktop</string>
+    <string name="add_shortcut_to_desktop_message">Add \"%1$s\" to the Smart Dock desktop?</string>
+    <string name="add">Add</string>
+    <string name="shortcut_added_to_desktop">Added \"%1$s\" to desktop</string>
 </resources>

@@ -81,18 +81,23 @@ class AppAdapter(
             viewHolder.nameTv.text = name
         }
 
-        if (iconPackUtils != null)
+        if (iconPackUtils != null && !app.isShortcut)
             viewHolder.iconIv.setImageDrawable(iconPackUtils.getAppThemedIcon(app.packageName))
         else
             viewHolder.iconIv.setImageDrawable(app.icon)
         if (iconBackground != -1) {
             viewHolder.iconIv.setPadding(iconPadding, iconPadding, iconPadding, iconPadding)
             viewHolder.iconIv.setBackgroundResource(iconBackground)
+            val colorKey = if (app.isShortcut) {
+                "shortcut_bg:${app.packageName}:${app.shortcutId}"
+            } else {
+                "app_bg:${app.packageName}"
+            }
             ColorUtils.applyColor(
                 viewHolder.iconIv,
                 ColorUtils.getDrawableDominantColor(
                     viewHolder.iconIv.drawable,
-                    "app_bg:${app.packageName}"
+                    colorKey
                 )
             )
         }
@@ -132,7 +137,8 @@ class AppAdapter(
             val new = newList[newItemPosition]
             return old.packageName == new.packageName &&
                 old.componentName == new.componentName &&
-                old.userHandle == new.userHandle
+                old.userHandle == new.userHandle &&
+                old.shortcutId == new.shortcutId
         }
 
         override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean {

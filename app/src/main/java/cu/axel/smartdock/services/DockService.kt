@@ -125,6 +125,7 @@ import cu.axel.smartdock.utils.DeviceUtils
 import cu.axel.smartdock.utils.IconPackUtils
 import cu.axel.smartdock.utils.OnSwipeListener
 import cu.axel.smartdock.utils.PinnedAppsRepository
+import cu.axel.smartdock.utils.PinnedShortcutsRepository
 import cu.axel.smartdock.utils.Utils
 import cu.axel.smartdock.widgets.HoverInterceptorLayout
 import cu.axel.smartdock.wrappers.ActivityManagerWrapper
@@ -144,6 +145,7 @@ const val DOCK_SERVICE_CONNECTED = "service_connected"
 const val ACTION_BIND_NOTIFICATION_SERVICE = "bind_notification_service"
 const val ACTION_LAUNCH_APP = "launch_app"
 const val ACTION_RESTART_UI = "restart_ui"
+const val ACTION_SHORTCUTS_UPDATED = "shortcuts_updated"
 const val DESKTOP_APP_PINNED = "desktop_app_pinned"
 const val DOCK_SERVICE_ACTION = "dock_service_action"
 
@@ -573,6 +575,13 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                         launchApp(intent.getStringExtra("mode"), appPkg)
                     }
                     ACTION_RESTART_UI -> if (viewsInitialized) restartUI()
+                    ACTION_SHORTCUTS_UPDATED -> {
+                        PinnedShortcutsRepository.invalidate()
+                        cachedInstalledApps = null
+                        if (viewsInitialized && appMenuVisible) {
+                            updateAppMenu()
+                        }
+                    }
                 }
             }
         }, IntentFilter(LAUNCHER_ACTION))
@@ -631,6 +640,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                     AppMetadataCache.invalidateAll()
                 }
                 cachedInstalledApps = null
+                PinnedShortcutsRepository.invalidate()
                 ColorUtils.clearDominantColorCache()
                 PinnedAppsRepository.invalidate()
                 loadPinnedApps()
@@ -715,6 +725,10 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
 
     private fun getAppActions(app: App): ArrayList<Action> {
         val actions = ArrayList<Action>()
+        if (app.isShortcut) {
+            actions.add(Action(R.drawable.ic_remove_from_desktop, getString(R.string.remove)))
+            return actions
+        }
         if (DeepShortcutManager.hasHostPermission(context)) {
             if (!DeepShortcutManager.getShortcuts(app.packageName, context).isNullOrEmpty())
                 actions.add(Action(R.drawable.ic_shortcuts, getString(R.string.shortcuts)))
@@ -826,6 +840,14 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("results", app.name))
             Toast.makeText(context, R.string.copied_to_clipboard, Toast.LENGTH_SHORT).show()
+        } else if (app.isShortcut) {
+            DeepShortcutManager.startShortcut(
+                context,
+                app.packageName,
+                app.shortcutId!!,
+                app.userHandle
+            )
+            if (appMenuVisible) hideAppMenu()
         } else launchApp(null, app.packageName, null, app)
     }
 
@@ -1265,7 +1287,13 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
             cachedInstalledApps?.let { return it }
         }
         val fetched = withContext(Dispatchers.Default) {
-            AppUtils.getInstalledApps(context)
+            val apps = AppUtils.getInstalledApps(context)
+            val shortcuts = PinnedShortcutsRepository.getDesktopShortcuts(context)
+            if (shortcuts.isEmpty()) {
+                apps
+            } else {
+                (apps + shortcuts).sortedBy { it.name.lowercase() }
+            }
         }
         cachedInstalledApps = fetched
         return fetched
@@ -1546,9 +1574,25 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                     safeRemoveView(view)
                     loadFavoriteApps()
                 } else if (action.text == getString(R.string.remove)) {
-                    AppUtils.unpinApp(context, app.packageName, AppUtils.PINNED_LIST)
+                    if (app.isShortcut) {
+                        PinnedShortcutsRepository.removeShortcut(
+                            context,
+                            app.packageName,
+                            app.shortcutId!!,
+                            app.userHandle
+                        )
+                        cachedInstalledApps = null
+                        sendBroadcast(
+                            Intent(DOCK_SERVICE_ACTION)
+                                .setPackage(packageName)
+                                .putExtra("action", DESKTOP_APP_PINNED)
+                        )
+                        updateAppMenu()
+                    } else {
+                        AppUtils.unpinApp(context, app.packageName, AppUtils.PINNED_LIST)
+                        loadFavoriteApps()
+                    }
                     safeRemoveView(view)
-                    loadFavoriteApps()
                 } else if (action.text == getString(R.string.desktop)) {
                     AppUtils.pinApp(context, app, AppUtils.DESKTOP_LIST)
                     sendBroadcast(

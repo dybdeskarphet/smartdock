@@ -1,0 +1,70 @@
+package cu.axel.smartdock.utils
+
+import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+class PinnedShortcutsRepositoryTest {
+
+    private lateinit var tempDir: File
+
+    @Before
+    fun setUp() {
+        PinnedShortcutsRepository.invalidate()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        tempDir = File(context.cacheDir, "shortcuts_test_${System.nanoTime()}").apply { mkdirs() }
+    }
+
+    @Test
+    fun addReadDeduplicateAndRemoveEntries_persistsCleanly() {
+        val webApp = PinnedShortcutEntry("org.cromite.cromite", "pwa_github", "GitHub", 0L)
+        val termuxWidget = PinnedShortcutEntry("com.termux", "script_sync", "Sync Notes", 0L)
+
+        assertTrue(PinnedShortcutsRepository.addEntry(tempDir, webApp))
+        assertTrue(PinnedShortcutsRepository.addEntry(tempDir, termuxWidget))
+        // Re-adding same shortcut updates label without creating duplicate
+        assertFalse(
+            PinnedShortcutsRepository.addEntry(
+                tempDir,
+                webApp.copy(label = "GitHub Mobile")
+            )
+        )
+
+        PinnedShortcutsRepository.invalidate()
+        val loaded = PinnedShortcutsRepository.readEntries(tempDir)
+        assertEquals(2, loaded.size)
+        assertEquals("GitHub Mobile", loaded[0].label)
+        assertEquals("script_sync", loaded[1].shortcutId)
+
+        assertTrue(PinnedShortcutsRepository.removeEntry(tempDir, "org.cromite.cromite", "pwa_github", 0L))
+        assertFalse(PinnedShortcutsRepository.removeEntry(tempDir, "org.cromite.cromite", "pwa_github", 0L))
+        assertEquals(listOf(termuxWidget), PinnedShortcutsRepository.readEntries(tempDir))
+    }
+
+    @Test
+    fun getDesktopShortcuts_returnsShortcutAppsWithShortcutIdSet() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        PinnedShortcutsRepository.invalidate()
+        val entry = PinnedShortcutEntry(context.packageName, "shortcut_1", "My Web App", 0L)
+        PinnedShortcutsRepository.writeEntries(context.filesDir, listOf(entry))
+
+        val shortcuts = PinnedShortcutsRepository.getDesktopShortcuts(context)
+        assertEquals(1, shortcuts.size)
+        assertTrue(shortcuts[0].isShortcut)
+        assertEquals("shortcut_1", shortcuts[0].shortcutId)
+        assertEquals("My Web App", shortcuts[0].name)
+
+        // Clean up
+        PinnedShortcutsRepository.writeEntries(context.filesDir, emptyList())
+    }
+}
