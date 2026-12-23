@@ -227,6 +227,10 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
     private lateinit var db: DBHelper
     private lateinit var dockHandler: Handler
     private var dock: HoverInterceptorLayout? = null
+    internal fun isDockVisibleForTest(): Boolean =
+        dock?.isVisible == true && ::dockLayout.isInitialized && dockLayout.isVisible
+
+    internal fun connectForTest() = onServiceConnected()
     private lateinit var bluetoothManager: BluetoothManager
     private lateinit var pinnedApps: ArrayList<App>
     private lateinit var dateTv: TextClock
@@ -472,6 +476,14 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
 
         }, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
 
+        registerManagedReceiver(object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (viewsInitialized && isPinned) {
+                    showDock()
+                }
+            }
+        }, IntentFilter(Intent.ACTION_USER_PRESENT))
+
         connectivityManager.registerNetworkCallback(
             NetworkRequest.Builder().addTransportType(
                 NetworkCapabilities.TRANSPORT_WIFI
@@ -678,9 +690,13 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
     }
 
     private fun showDock() {
-        //Hack to hide the dock on the lockscreen at boot
-        dock!!.isVisible = !keyguardManager.isKeyguardLocked
-        dockHandle!!.visibility = View.GONE
+        val unlocked = !keyguardManager.isKeyguardLocked
+        dock?.isVisible = unlocked
+        dockHandle?.visibility = View.GONE
+        if (!unlocked) {
+            dockLayout.visibility = View.GONE
+            return
+        }
 
         if (dockLayoutParams.height != dockHeight) {
             dockLayoutParams.height = dockHeight
@@ -697,7 +713,7 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
     fun pinDock() {
         isPinned = true
         pinBtn.setImageResource(R.drawable.ic_pin)
-        if (dockLayout.isGone)
+        if (dockLayout.isGone || dock?.isVisible != true)
             showDock()
     }
 

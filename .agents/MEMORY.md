@@ -26,6 +26,7 @@
 ## 4. Decisions & Log
 - **2026-12-23:** Set up Nix devShell (`flake.nix`) + JVM/Robolectric/MockK test harness (`app/src/test/`).
 - **2026-12-23:** Completed Waves 1–5 audit fixes & refactors (**27/27 tests passing** across 14 suites, `assembleDebug` passing, live-verified on Tab S10 FE `SM-X520`).
+- **2026-12-23:** Caught and fixed live lockscreen dock disappearance bug (`DockService` started while locked left `dock` `GONE` while `dockLayout` was `VISIBLE`, breaking `pinDock()` and lacking an `ACTION_USER_PRESENT` listener; now **28/28 tests passing**).
 
 ## 5. Active TODO & Next Candidates
 - [ ] Optional further decomposition of `DockService.kt` (`QuickSettingsController`, `AppMenuController`, `ContextMenuController`) only as we add features in those areas.
