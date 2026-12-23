@@ -32,10 +32,10 @@ Living roadmap for making this fork fast, low-overhead, and genuinely budget-lap
 - [x] Robolectric tests for `Enter`, `Shift+Enter`, calculator `Enter`, and `Esc` dismissal.
 
 ## Phase 5 — Laptop Window Management Shortcuts (Shizuku)
-- [ ] `Alt+Tab` / `Alt+Shift+Tab` to cycle/switch recent running tasks via `moveTaskToFront`.
-- [ ] `Alt+F4` to close the focused running task via `ActivityManagerWrapper.removeTask`.
-- [ ] `Alt+1..9` to focus/launch the N-th dock item.
-- [ ] Unit tests in `KeyboardShortcutHandlerTest` covering all new shortcuts and edge cases.
+- [x] `Alt+Tab` / `Alt+Shift+Tab` to cycle/switch recent running tasks via `moveTaskToFront`.
+- [x] `Alt+F4` to close the focused running task via `ActivityManagerWrapper.removeTask`.
+- [x] `Alt+1..9` to focus/launch the N-th dock item.
+- [x] Unit tests in `KeyboardShortcutHandlerTest` covering all new shortcuts and edge cases.
 
 ## Phase 6 — Compact Laptop Taskbar & Mouse/Trackpad Ergonomics
 - [ ] Lower `dock_height` minimum from `50dp` to `36dp` in `AdvancedPreferences` and scale dock icon/nav dimensions cleanly when `dock_height < 48dp`.

@@ -103,6 +103,8 @@ class DockAppAdapter(
         return apps.size
     }
 
+    fun getAppAt(index: Int): DockApp? = apps.getOrNull(index)
+
     fun updateApps(newApps: ArrayList<DockApp>) {
         val oldApps = apps
         val oldCurrentApp = lastCurrentApp

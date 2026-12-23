@@ -135,4 +135,71 @@ class KeyboardShortcutHandlerTest {
             resolveSearchEnterAction("   ", shiftPressed = true, firstMatch = null)
         )
     }
+
+    @Test
+    fun altTab_altF4_and_altNumbers_manageWindowsAndPreserveAltShiftDisplayMove() {
+        val task2 = AppTask(13, "Cromite", "org.cromite.cromite", ColorDrawable(0))
+        val task3 = AppTask(14, "Files", "com.android.documentsui", ColorDrawable(0))
+        every { callbacks.getRunningTasks() } returns listOf(topTask, task2, task3)
+        every { callbacks.closeTask(topTask) } returns true
+        every { callbacks.activateDockApp(0) } returns true
+        every { callbacks.activateDockApp(8) } returns false
+
+        // Alt+Tab focuses the most recent previous task (index 1)
+        assertTrue(handler.handleKeyEvent(keyUp(KeyEvent.KEYCODE_TAB, KeyEvent.META_ALT_ON)))
+        verify(exactly = 1) { callbacks.focusTask(task2) }
+
+        // Alt+Shift+Tab focuses the oldest task (last)
+        assertTrue(
+            handler.handleKeyEvent(
+                keyUp(KeyEvent.KEYCODE_TAB, KeyEvent.META_ALT_ON or KeyEvent.META_SHIFT_ON)
+            )
+        )
+        verify(exactly = 1) { callbacks.focusTask(task3) }
+
+        // Alt+Tab with <2 tasks returns false and does not call focusTask
+        every { callbacks.getRunningTasks() } returns listOf(topTask)
+        assertFalse(handler.handleKeyEvent(keyUp(KeyEvent.KEYCODE_TAB, KeyEvent.META_ALT_ON)))
+
+        // Alt+F4 closes top task
+        assertTrue(handler.handleKeyEvent(keyUp(KeyEvent.KEYCODE_F4, KeyEvent.META_ALT_ON)))
+        verify(exactly = 1) { callbacks.closeTask(topTask) }
+
+        // Alt+1 activates first dock app (index 0)
+        assertTrue(handler.handleKeyEvent(keyUp(KeyEvent.KEYCODE_1, KeyEvent.META_ALT_ON)))
+        verify(exactly = 1) { callbacks.activateDockApp(0) }
+
+        // Alt+9 returns false when index 8 has no dock app
+        assertFalse(handler.handleKeyEvent(keyUp(KeyEvent.KEYCODE_9, KeyEvent.META_ALT_ON)))
+        verify(exactly = 1) { callbacks.activateDockApp(8) }
+
+        // Alt+Shift+1 still moves task to display 0 (not dock app 0)
+        assertTrue(
+            handler.handleKeyEvent(
+                keyUp(KeyEvent.KEYCODE_1, KeyEvent.META_ALT_ON or KeyEvent.META_SHIFT_ON)
+            )
+        )
+        verify(exactly = 1) { callbacks.moveTaskToDisplayIndex("com.termux", 0) }
+        verify(exactly = 1) { callbacks.activateDockApp(0) }
+    }
+
+    @Test
+    fun laptopShortcuts_respectDisablePreferences() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        prefs.edit(commit = true) {
+            putBoolean("enable_alt_tab", false)
+            putBoolean("enable_alt_f4", false)
+            putBoolean("enable_alt_numbers", false)
+        }
+        val task2 = AppTask(13, "Cromite", "org.cromite.cromite", ColorDrawable(0))
+        every { callbacks.getRunningTasks() } returns listOf(topTask, task2)
+
+        assertFalse(handler.handleKeyEvent(keyUp(KeyEvent.KEYCODE_TAB, KeyEvent.META_ALT_ON)))
+        assertFalse(handler.handleKeyEvent(keyUp(KeyEvent.KEYCODE_F4, KeyEvent.META_ALT_ON)))
+        assertFalse(handler.handleKeyEvent(keyUp(KeyEvent.KEYCODE_1, KeyEvent.META_ALT_ON)))
+        verify(exactly = 0) { callbacks.focusTask(any()) }
+        verify(exactly = 0) { callbacks.closeTask(any()) }
+        verify(exactly = 0) { callbacks.activateDockApp(any()) }
+    }
 }

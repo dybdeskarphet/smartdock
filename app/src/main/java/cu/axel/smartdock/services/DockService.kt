@@ -368,6 +368,40 @@ class DockService : AccessibilityService(), OnSharedPreferenceChangeListener, On
                 override fun getTopTask(): AppTask? =
                     if (::tasks.isInitialized && tasks.isNotEmpty()) tasks[0] else null
 
+                override fun getRunningTasks(): List<AppTask> =
+                    if (::tasks.isInitialized) tasks.toList() else emptyList()
+
+                override fun focusTask(task: AppTask) {
+                    if (!viewsInitialized) return
+                    if (task.id != -1) {
+                        activityManager.moveTaskToFront(task.id, 0)
+                    } else {
+                        launchApp(null, task.packageName)
+                    }
+                    dockHandler.postDelayed({ updateRunningTasks() }, 250)
+                }
+
+                override fun closeTask(task: AppTask): Boolean {
+                    if (!viewsInitialized || task.id == -1) return false
+                    val wrapper = activityManagerWrapper ?: return false
+                    wrapper.removeTask(task.id)
+                    dockHandler.postDelayed({ updateRunningTasks() }, 250)
+                    return true
+                }
+
+                override fun activateDockApp(index: Int): Boolean {
+                    if (!viewsInitialized) return false
+                    val adapter = tasksGv.adapter as? DockAppAdapter ?: return false
+                    val app = adapter.getAppAt(index) ?: return false
+                    val existingTask = app.tasks.firstOrNull { it.id != -1 }
+                    if (existingTask != null) {
+                        activityManager.moveTaskToFront(existingTask.id, 0)
+                    } else {
+                        launchApp(getDefaultLaunchMode(app.packageName), app.packageName)
+                    }
+                    return true
+                }
+
                 override fun resizeTask(mode: String, task: AppTask) {
                     if (!viewsInitialized) return
                     AppUtils.resizeTask(context, mode, task.id, dockHeight, activityManagerWrapper)

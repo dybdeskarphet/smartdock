@@ -21,6 +21,10 @@ class KeyboardShortcutHandler(
         fun toggleSoftKeyboard()
         fun softReboot()
         fun getTopTask(): AppTask?
+        fun getRunningTasks(): List<AppTask>
+        fun focusTask(task: AppTask)
+        fun closeTask(task: AppTask): Boolean
+        fun activateDockApp(index: Int): Boolean
         fun resizeTask(mode: String, task: AppTask)
         fun launchTaskNewInstance(mode: String?, packageName: String, rememberMode: Boolean)
         fun moveTaskToDisplayIndex(packageName: String, displayIndex: Int)
@@ -100,6 +104,36 @@ class KeyboardShortcutHandler(
                 val task = callbacks.getTopTask() ?: return false
                 callbacks.resizeTask("portrait", task)
                 return true
+            }
+
+            KeyEvent.KEYCODE_F4 -> if (prefBool("enable_alt_f4", true)) {
+                val task = callbacks.getTopTask() ?: return false
+                return callbacks.closeTask(task)
+            }
+
+            KeyEvent.KEYCODE_TAB -> if (prefBool("enable_alt_tab", true)) {
+                val nextTask = pickNextTaskToFocus(callbacks.getRunningTasks(), event.isShiftPressed)
+                    ?: return false
+                callbacks.focusTask(nextTask)
+                return true
+            }
+
+            KeyEvent.KEYCODE_1,
+            KeyEvent.KEYCODE_2,
+            KeyEvent.KEYCODE_3,
+            KeyEvent.KEYCODE_4,
+            KeyEvent.KEYCODE_5,
+            KeyEvent.KEYCODE_6,
+            KeyEvent.KEYCODE_7,
+            KeyEvent.KEYCODE_8,
+            KeyEvent.KEYCODE_9 -> {
+                if (event.isShiftPressed) {
+                    return handleAltShiftShortcut(event.keyCode)
+                }
+                if (prefBool("enable_alt_numbers", true)) {
+                    val index = event.keyCode - KeyEvent.KEYCODE_1
+                    return callbacks.activateDockApp(index)
+                }
             }
 
             KeyEvent.KEYCODE_DPAD_UP -> return handleWindowDirection("maximized", event.isShiftPressed)
@@ -182,4 +216,11 @@ class KeyboardShortcutHandler(
 
     private fun prefBool(key: String, defaultValue: Boolean): Boolean =
         sharedPreferences.getBoolean(key, defaultValue)
+
+    companion object {
+        internal fun pickNextTaskToFocus(tasks: List<AppTask>, reverse: Boolean): AppTask? {
+            if (tasks.size < 2) return null
+            return if (reverse) tasks.last() else tasks[1]
+        }
+    }
 }
