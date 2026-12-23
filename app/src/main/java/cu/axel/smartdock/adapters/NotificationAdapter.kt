@@ -18,6 +18,7 @@ import androidx.recyclerview.widget.RecyclerView
 import cu.axel.smartdock.R
 import cu.axel.smartdock.utils.AppUtils
 import cu.axel.smartdock.utils.ColorUtils
+import cu.axel.smartdock.utils.NotificationActionRenderer
 import cu.axel.smartdock.utils.Utils
 
 class NotificationAdapter(
@@ -45,54 +46,14 @@ class NotificationAdapter(
     override fun onBindViewHolder(viewHolder: ViewHolder, position: Int) {
         val sbn = notifications[position]
         val notification = sbn.notification
-        val actions = notification.actions
         val extras = notification.extras
-        viewHolder.notifActionsLayout.removeAllViews()
-        if (actions != null) {
-            val actionLayoutParams = LinearLayout.LayoutParams(
-                0,
-                actionsHeight
-            )
-            actionLayoutParams.weight = 1f
-            if (AppUtils.isMediaNotification(notification)) {
-                for (action in actions) {
-                    val actionIv = ImageView(context)
-                    val resources = context.packageManager
-                        .getResourcesForApplication(sbn.packageName)
-                    val drawable = resources.getDrawable(
-                        resources.getIdentifier(
-                            action.icon.toString() + "",
-                            "drawable",
-                            sbn.packageName
-                        )
-                    )
-                    drawable.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_ATOP)
-                    actionIv.setImageDrawable(drawable)
-                    actionIv.setOnClickListener {
-                        try {
-                            action.actionIntent.send()
-                        } catch (_: CanceledException) {
-                        }
-                    }
-                    viewHolder.notifText.isSingleLine = true
-                    viewHolder.notifActionsLayout.addView(actionIv, actionLayoutParams)
-                }
-            } else {
-                for (action in actions) {
-                    val actionTv = TextView(context)
-                    actionTv.setTextColor(context.getColor(R.color.action))
-                    actionTv.isSingleLine = true
-                    actionTv.text = action.title
-                    actionTv.setOnClickListener {
-                        try {
-                            action.actionIntent.send()
-                        } catch (_: CanceledException) {
-                        }
-                    }
-                    viewHolder.notifActionsLayout.addView(actionTv, actionLayoutParams)
-                }
-            }
-        }
+        NotificationActionRenderer.renderActions(
+            context = context,
+            sbn = sbn,
+            actionsLayout = viewHolder.notifActionsLayout,
+            textView = viewHolder.notifText,
+            actionsHeight = actionsHeight
+        )
         var notificationTitle = extras.getString(Notification.EXTRA_TITLE)
         if (notificationTitle == null) notificationTitle =
             AppUtils.getPackageLabel(context, sbn.packageName)

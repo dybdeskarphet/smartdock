@@ -27,6 +27,7 @@ import cu.axel.smartdock.R
 import cu.axel.smartdock.utils.AppUtils
 import cu.axel.smartdock.utils.ColorUtils
 import cu.axel.smartdock.utils.DeviceUtils
+import cu.axel.smartdock.utils.NotificationActionRenderer
 import cu.axel.smartdock.utils.Utils
 
 class NotificationLayout(
@@ -98,55 +99,17 @@ class NotificationLayout(
             val p = if (progress != 0) " $progress%" else ""
             notificationTitleTv.text = notificationTitle + p
             notificationTextTv.text = notificationText
-            val actions = notification.actions
-            notificationActionsLayout.removeAllViews()
-            if (actions != null) {
-                val actionLayoutParams = LinearLayout.LayoutParams(0, actionsHeight)
-                actionLayoutParams.weight = 1f
-                if (AppUtils.isMediaNotification(notification)) {
-                    for (action in actions) {
-                        val actionIv = ImageView(context)
-                        try {
-                            val resources = packageManager
-                                .getResourcesForApplication(sbn.packageName)
-                            val drawable = resources.getDrawable(
-                                resources.getIdentifier(
-                                    action.icon.toString() + "",
-                                    "drawable",
-                                    sbn.packageName
-                                )
-                            )
-                            drawable.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_ATOP)
-                            actionIv.setImageDrawable(drawable)
-                            actionIv.setOnClickListener {
-                                try {
-                                    action.actionIntent.send()
-                                } catch (_: CanceledException) {
-                                }
-                            }
-                            notificationTextTv.isSingleLine = true
-                            notificationActionsLayout.addView(actionIv, actionLayoutParams)
-                        } catch (_: PackageManager.NameNotFoundException) {
-                        }
-                    }
-                } else {
-                    for (action in actions) {
-                        val actionTv = TextView(context)
-                        actionTv.isSingleLine = true
-                        actionTv.text = action.title
-                        actionTv.setTextColor(context.getColor(R.color.action))
-                        actionTv.setOnClickListener {
-                            try {
-                                action.actionIntent.send()
-                                notificationLayout.visibility = View.GONE
-                                notificationLayout.alpha = 0f
-                            } catch (_: CanceledException) {
-                            }
-                        }
-                        notificationActionsLayout.addView(actionTv, actionLayoutParams)
-                    }
+            NotificationActionRenderer.renderActions(
+                context = context,
+                sbn = sbn,
+                actionsLayout = notificationActionsLayout,
+                textView = notificationTextTv,
+                actionsHeight = actionsHeight,
+                onStandardActionInvoked = {
+                    notificationLayout.visibility = View.GONE
+                    notificationLayout.alpha = 0f
                 }
-            }
+            )
             notificationCloseBtn.setOnClickListener {
                 notificationLayout.visibility = View.GONE
                 if (sbn.isClearable)
